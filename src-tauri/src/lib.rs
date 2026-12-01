@@ -29,7 +29,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_board,
-            commands::rescan
+            commands::rescan,
+            commands::update_project
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

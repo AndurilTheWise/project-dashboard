@@ -7,7 +7,7 @@ import { ProjectCard } from "./ProjectCard";
 const NOW = new Date("2026-12-01T12:00:00Z");
 
 function renderCard(health?: ProjectHealth, lastActivity: string | null = "2026-11-29T12:00:00Z") {
-  render(<ProjectCard project={makeProject({ lastActivity })} health={health} now={NOW} />);
+  render(<ProjectCard project={makeProject({ lastActivity })} health={health} now={NOW} onOpen={() => {}} />);
   return screen.getByRole("article");
 }
 

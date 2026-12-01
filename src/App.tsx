@@ -1,19 +1,46 @@
+import { useCallback, useState } from "react";
+import type { ProjectHealth } from "./api/catalog";
 import { Board } from "./board/Board";
 import { useBoard } from "./board/useBoard";
 import { ErrorBanner } from "./components/ErrorBanner";
 import { TopBar } from "./components/TopBar";
+import { ProjectDrawer } from "./drawer/ProjectDrawer";
 
-const NO_HEALTH = {};
+const NO_HEALTH: Readonly<Record<string, ProjectHealth>> = {};
+
+/** Puts keyboard focus back on a Project's card (it may have moved column meanwhile). */
+function focusCard(id: string): void {
+  const button = document.querySelector<HTMLButtonElement>(`[data-project-id="${CSS.escape(id)}"] .card__open`);
+  button?.focus();
+}
 
 export default function App() {
-  const { board, isScanning, error, refresh } = useBoard();
+  const { board, isScanning, error, refresh, updateProject } = useBoard();
+  const [openId, setOpenId] = useState<string | null>(null);
   const projects = board?.catalog.projects ?? [];
+  const health = board?.health ?? NO_HEALTH;
+  const openProject = projects.find((p) => p.id === openId);
+  const now = new Date();
+
+  const close = useCallback(() => {
+    if (openId) focusCard(openId);
+    setOpenId(null);
+  }, [openId]);
 
   return (
     <div className="app">
       <TopBar projectCount={projects.length} isScanning={isScanning} onRefresh={refresh} />
       {error && <ErrorBanner message={error} />}
-      <Board projects={projects} health={board?.health ?? NO_HEALTH} now={new Date()} />
+      <Board projects={projects} health={health} now={now} onOpen={setOpenId} />
+      {openProject && (
+        <ProjectDrawer
+          project={openProject}
+          health={health[openProject.id]}
+          now={now}
+          onUpdate={(patch) => void updateProject(openProject.id, patch)}
+          onClose={close}
+        />
+      )}
     </div>
   );
 }

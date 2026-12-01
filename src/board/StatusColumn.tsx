@@ -7,9 +7,10 @@ interface StatusColumnProps {
   projects: readonly Project[];
   health: Readonly<Record<string, ProjectHealth>>;
   now: Date;
+  onOpen: (id: string) => void;
 }
 
-export function StatusColumn({ column, projects, health, now }: StatusColumnProps) {
+export function StatusColumn({ column, projects, health, now, onOpen }: StatusColumnProps) {
   const className = ["column", `status-${column.status}`, column.isQuiet ? "column--quiet" : ""]
     .filter(Boolean)
     .join(" ");
@@ -32,7 +33,13 @@ export function StatusColumn({ column, projects, health, now }: StatusColumnProp
       <div className="column__cards">
         {projects.length === 0 && <p className="column__empty">Nothing here</p>}
         {projects.map((project) => (
-          <ProjectCard key={project.id} project={project} health={health[project.id]} now={now} />
+          <ProjectCard
+            key={project.id}
+            project={project}
+            health={health[project.id]}
+            now={now}
+            onOpen={onOpen}
+          />
         ))}
       </div>
     </section>
