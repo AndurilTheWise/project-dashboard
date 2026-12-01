@@ -1,0 +1,297 @@
+<!doctype html>
+<!--
+  PROTOTYPE, throw away. Wayfinder ticket #3: "Main screen: how should the Project list look and behave?"
+  Plan: three structurally different main screens over the same data, switchable via ?variant=A|B|C
+  and the floating bar at the bottom (or the ← / → keys). Double-click this file to open it.
+  Git facts are real (read 2026-12-01). Status, Tags and some descriptions are SAMPLE values.
+  Quick actions are stubs: they show a message, they don't open anything.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Main Screen Prototype</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --surface: #ffffff; --ink: #1d1c1a; --muted: #6f6b63; --line: #e3e0d8;
+    --active: #2f7d4f; --paused: #b07a12; --done: #3d5fa8; --abandoned: #8a8680;
+    --warn: #c2410c; --missing: #b91c1c; --accent: #1d1c1a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; padding-bottom: 90px; }
+  header.app { display: flex; align-items: center; gap: 12px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--surface); position: sticky; top: 0; z-index: 5; }
+  header.app h1 { font-size: 16px; margin: 0; font-weight: 650; letter-spacing: -.01em; }
+  header.app .count { color: var(--muted); }
+  header.app .spacer { flex: 1; }
+  button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 4px 10px; color: var(--ink); }
+  button:hover { border-color: var(--ink); }
+  input[type=search] { font: inherit; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; width: 220px; }
+  .muted { color: var(--muted); }
+  .status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
+  .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .s-active { color: var(--active); } .s-paused { color: var(--paused); } .s-done { color: var(--done); } .s-abandoned { color: var(--abandoned); }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; background: #ece9e1; color: #4a4740; margin: 0 3px 3px 0; }
+  .git { font-size: 12px; font-variant-numeric: tabular-nums; }
+  .git .bad { color: var(--warn); font-weight: 600; }
+  .git .ok { color: var(--active); }
+  .missing-flag { color: var(--missing); font-weight: 650; font-size: 12px; }
+  .suggest { font-size: 11px; color: var(--paused); background: #fbf1dc; border-radius: 4px; padding: 1px 6px; }
+  .actions button { padding: 2px 8px; font-size: 12px; }
+  .path { font-family: Consolas, monospace; font-size: 11.5px; color: var(--muted); }
+
+  /* Variant A: dense table */
+  .va { padding: 16px 24px; }
+  .va table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .va th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; user-select: none; white-space: nowrap; }
+  .va th.sorted { color: var(--ink); }
+  .va td { padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .va tr:last-child td { border-bottom: 0; }
+  .va tr .actions { visibility: hidden; white-space: nowrap; }
+  .va tr:hover { background: #faf9f6; }
+  .va tr:hover .actions { visibility: visible; }
+  .va tr.is-missing td { opacity: .65; }
+  .va tr.is-missing td:first-child, .va tr.is-missing .actions { opacity: 1; }
+  .va .name { font-weight: 600; }
+  .va .desc { color: var(--muted); max-width: 360px; }
+
+  /* Variant B: board by Project Status */
+  .vb { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: 14px; padding: 16px 24px; align-items: start; overflow-x: auto; }
+  .vb .col h2 { font-size: 13px; margin: 0 0 10px; display: flex; justify-content: space-between; }
+  .vb .card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+  .vb .card.is-missing { border-style: dashed; border-color: var(--missing); }
+  .vb .card .name { font-weight: 650; }
+  .vb .card .desc { color: var(--muted); font-size: 12.5px; margin: 4px 0 6px; }
+  .vb .card .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; gap: 6px; flex-wrap: wrap; }
+  .vb .col.dim { opacity: .75; }
+
+  /* Variant C: resume feed + attention strip + tag sidebar */
+  .vc { display: grid; grid-template-columns: 200px 1fr; gap: 0; min-height: calc(100vh - 60px); }
+  .vc aside { border-right: 1px solid var(--line); padding: 16px; background: #f1efe9; }
+  .vc aside h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 14px 0 6px; }
+  .vc aside label { display: block; padding: 2px 0; cursor: pointer; }
+  .vc main { padding: 16px 28px; max-width: 900px; }
+  .vc .attention { background: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px; padding: 10px 14px; margin-bottom: 18px; }
+  .vc .attention h2 { font-size: 13px; margin: 0 0 6px; color: var(--warn); }
+  .vc .attention li { margin: 3px 0; }
+  .vc .bucket h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 20px 0 6px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+  .vc .row { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; padding: 10px 4px; border-bottom: 1px dashed var(--line); }
+  .vc .row .name { font-weight: 650; font-size: 15px; }
+  .vc .row .meta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+  .vc .row .actions { align-self: center; }
+  .vc .row.is-missing .name { text-decoration: line-through; color: var(--muted); }
+
+  /* Prototype switcher, deliberately not part of the design */
+  #switcher { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #111; color: #fff; border-radius: 999px; padding: 6px 8px; display: flex; align-items: center; gap: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.35); z-index: 50; font-size: 13px; }
+  #switcher button { background: #333; color: #fff; border: 0; border-radius: 999px; width: 30px; height: 30px; padding: 0; }
+  #switcher button:hover { background: #555; }
+  #switcher .label { min-width: 230px; text-align: center; }
+  #toast { position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 8px 14px; border-radius: 6px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 60; }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header class="app">
+  <h1>Project Dashboard</h1><span class="count" id="count"></span>
+  <span class="spacer"></span>
+  <input type="search" id="q" placeholder="Search name, description, tag…">
+  <button id="refresh">⟳ Refresh</button>
+  <button id="add">+ Add folder</button>
+</header>
+<div id="root"></div>
+<div id="toast"></div>
+<div id="switcher"><button id="prev" aria-label="Previous variant">←</button><span class="label" id="vlabel"></span><button id="next" aria-label="Next variant">→</button></div>
+
+<script>
+const NOW = new Date('2026-12-01T13:00:00+03:00');
+const DAY = 86400000;
+const SUGGEST_AFTER_DAYS = 90;
+
+// Git facts: real. status / tags / descriptions marked "sample" are made up for the mock-up.
+const PROJECTS = [
+  { name: 'project dashboard', path: 'Desktop\\project dashboard', git: { branch: 'main', dirty: 0, ahead: 0, upstream: true }, last: '2026-12-01T12:57:12+03:00', desc: 'Windows app that catalogs my project folders', status: 'active', tags: ['tauri', 'rust', 'react'] },
+  { name: 'brainscans', path: 'Desktop\\brainscans', git: { branch: 'main', dirty: 9, ahead: 0, upstream: true }, last: '2026-11-29T17:06:40+03:00', desc: 'Brain MRI Tumor Detection', status: 'active', tags: ['ml', 'python'] },
+  { name: 'scroll', path: 'Desktop\\scroll', git: { branch: 'main', dirty: 0, ahead: 0, upstream: false }, last: '2026-11-28T21:27:29+03:00', desc: '', status: 'active', tags: [] },
+  { name: 'credit risk model', path: 'Desktop\\credit risk model', git: { branch: 'main', dirty: 0, ahead: 0, upstream: true }, last: '2026-09-14T16:11:48+03:00', desc: '', status: 'paused', tags: ['ml', 'finance'] },
+  { name: 'Grain', path: 'Desktop\\Grain', git: { branch: 'main', dirty: 0, ahead: 0, upstream: false }, last: '2026-05-09T23:16:57+03:00', desc: '', status: 'active', tags: [] },
+  { name: 'Minspend', path: 'Desktop\\Minspend', git: { branch: 'main', dirty: 1, ahead: 1, upstream: true }, last: '2026-05-04T21:21:08+03:00', desc: '', status: 'paused', tags: ['app'] },
+  { name: 'doomscroll', path: 'Desktop\\doomscroll', git: { branch: 'main', dirty: 0, ahead: 0, upstream: true }, last: '2026-04-05T21:31:54+03:00', desc: 'scrollskill', status: 'abandoned', tags: [] },
+  { name: 'f1_project', path: 'Desktop\\f1_project', git: { branch: 'main', dirty: 0, ahead: 0, upstream: true }, last: '2026-03-31T16:10:15+03:00', desc: '', status: 'done', tags: ['data', 'python'] },
+  { name: 'premier_league_predictor', path: 'Desktop\\premier_league_predictor', git: { branch: 'main', dirty: 0, ahead: 0, upstream: true }, last: '2026-02-27T15:25:36+03:00', desc: 'Premier League Predictor', status: 'done', tags: ['ml', 'football'] },
+  { name: 'leetcode_solutions', path: 'Desktop\\leetcode_solutions', git: { branch: 'main', dirty: 0, ahead: 0, upstream: true }, last: '2026-02-10T19:17:06+03:00', desc: '', status: 'active', tags: ['practice'] },
+  { name: 'python_project', path: 'Desktop\\python_project', git: { branch: 'main', dirty: 0, ahead: 0, upstream: true }, last: '2025-12-17T21:49:13+03:00', desc: 'Overview', status: 'done', tags: ['python'] },
+  { name: 'SQL_Project_Job_Analysis', path: 'Desktop\\Coding\\SQL_Project_Job_Analysis', git: { branch: 'main', dirty: 0, ahead: 0, upstream: true }, last: '2025-12-06T22:30:45+03:00', desc: 'Introduction', status: 'done', tags: ['sql', 'data'] },
+  { name: 'Flower', path: 'Documents\\GitHub\\Flower', git: { branch: 'main', dirty: 0, ahead: 0, upstream: false }, last: '2024-08-30T19:17:39+03:00', desc: '', status: 'abandoned', tags: [] },
+  { name: 'bilişim sistemleri analizi ve tasarımı', path: 'Desktop\\bilişim sistemleri analizi ve tasarımı', git: null, last: '2026-11-20T10:00:00+03:00', desc: 'Course project (sample)', status: 'active', tags: ['school'] },
+  { name: 'Data Engineering', path: 'Desktop\\Data Engineering', git: null, last: '2026-10-02T18:00:00+03:00', desc: 'Notes and exercises (sample)', status: 'paused', tags: ['data', 'course'] },
+  { name: 'old_portfolio', path: 'Documents\\old_portfolio', git: { branch: 'main', dirty: 0, ahead: 0, upstream: true }, last: '2025-06-01T12:00:00+03:00', desc: 'Personal site (sample Missing Project)', status: 'paused', tags: ['web'], missing: true },
+];
+const STATUSES = ['active', 'paused', 'done', 'abandoned'];
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const daysAgo = p => Math.floor((NOW - new Date(p.last)) / DAY);
+function rel(p) {
+  const d = daysAgo(p);
+  if (d === 0) return 'today';
+  if (d === 1) return 'yesterday';
+  if (d < 30) return d + ' days ago';
+  if (d < 365) return Math.round(d / 30) + ' months ago';
+  return (d / 365).toFixed(1).replace('.0', '') + ' years ago';
+}
+const needsAttention = p => p.missing || (p.git && (p.git.dirty > 0 || p.git.ahead > 0));
+const suggestion = p => (p.status === 'active' && !p.missing && daysAgo(p) >= SUGGEST_AFTER_DAYS) ? `No activity in ${SUGGEST_AFTER_DAYS}+ days. Pause?` : '';
+const statusHtml = p => `<span class="status s-${p.status}">${p.status}</span>`;
+const tagsHtml = p => p.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('');
+const descHtml = p => p.desc ? esc(p.desc) : '<span class="muted"><i>No description</i></span>';
+function gitHtml(p) {
+  if (p.missing) return '<span class="missing-flag">⚠ Missing</span>';
+  if (!p.git) return '<span class="git muted">not a git repo</span>';
+  const g = p.git, parts = [`⎇ ${esc(g.branch)}`];
+  if (g.dirty) parts.push(`<span class="bad">${g.dirty} uncommitted</span>`);
+  if (g.ahead) parts.push(`<span class="bad">${g.ahead} unpushed</span>`);
+  if (!g.upstream) parts.push('<span class="muted">no remote</span>');
+  if (!g.dirty && !g.ahead && g.upstream) parts.push('<span class="ok">clean</span>');
+  return `<span class="git">${parts.join(' · ')}</span>`;
+}
+function actionsHtml(p) {
+  if (p.missing) return `<span class="actions"><button data-act="Locate…" data-name="${esc(p.name)}">Locate…</button> <button data-act="Remove from Catalog" data-name="${esc(p.name)}">Remove</button></span>`;
+  return `<span class="actions"><button data-act="Open in Cursor" data-name="${esc(p.name)}" title="Open in editor">Cursor</button> <button data-act="Open in Explorer" data-name="${esc(p.name)}" title="Open in Explorer">📁</button> <button data-act="Open terminal" data-name="${esc(p.name)}" title="Open terminal here">&gt;_</button></span>`;
+}
+
+let query = '';
+const visible = () => PROJECTS.filter(p => !query || [p.name, p.desc, ...p.tags].join(' ').toLowerCase().includes(query));
+
+/* ---------- Variant A: dense sortable table ---------- */
+let sortA = { key: 'last', dir: -1 };
+const SORTERS = {
+  name: p => p.name.toLowerCase(), last: p => new Date(p.last).getTime(),
+  status: p => STATUSES.indexOf(p.status), git: p => (p.missing ? 100 : 0) + (p.git ? p.git.dirty + p.git.ahead : -1),
+};
+function VariantA() {
+  const rows = [...visible()].sort((a, b) => {
+    const x = SORTERS[sortA.key](a), y = SORTERS[sortA.key](b);
+    return (x < y ? -1 : x > y ? 1 : 0) * sortA.dir;
+  });
+  const th = (key, label) => `<th data-sort="${key}" class="${sortA.key === key ? 'sorted' : ''}">${label}${sortA.key === key ? (sortA.dir < 0 ? ' ↓' : ' ↑') : ''}</th>`;
+  return `<div class="va"><table>
+    <thead><tr>${th('name', 'Project')}<th>Description</th>${th('status', 'Status')}<th>Tags</th>${th('last', 'Last Activity')}${th('git', 'Git')}<th></th></tr></thead>
+    <tbody>${rows.map(p => `<tr class="${p.missing ? 'is-missing' : ''}">
+      <td><div class="name">${esc(p.name)}</div><div class="path">${esc(p.path)}</div></td>
+      <td class="desc">${descHtml(p)}</td>
+      <td>${statusHtml(p)}${suggestion(p) ? `<div><span class="suggest">${suggestion(p)}</span></div>` : ''}</td>
+      <td>${tagsHtml(p)}</td>
+      <td title="${esc(p.last)}">${rel(p)}</td>
+      <td>${gitHtml(p)}</td>
+      <td>${actionsHtml(p)}</td></tr>`).join('')}</tbody></table>
+    <p class="muted">Click a column header to sort. Quick actions appear when you hover over a row.</p></div>`;
+}
+
+/* ---------- Variant B: board grouped by Project Status ---------- */
+function VariantB() {
+  const byLast = (a, b) => new Date(b.last) - new Date(a.last);
+  return `<div class="vb">${STATUSES.map(s => {
+    const items = visible().filter(p => p.status === s).sort(byLast);
+    return `<section class="col ${s === 'done' || s === 'abandoned' ? 'dim' : ''}">
+      <h2><span class="status s-${s}">${s[0].toUpperCase() + s.slice(1)}</span><span class="muted">${items.length}</span></h2>
+      ${items.map(p => `<article class="card ${p.missing ? 'is-missing' : ''}">
+        <div class="name">${esc(p.name)}</div>
+        <div class="desc">${descHtml(p)}</div>
+        <div>${tagsHtml(p)}</div>
+        ${suggestion(p) ? `<span class="suggest">${suggestion(p)}</span>` : ''}
+        <div class="foot"><span class="muted" style="font-size:12px">${rel(p)}</span>${gitHtml(p)}</div>
+        <div class="foot">${actionsHtml(p)}</div></article>`).join('') || '<p class="muted">Nothing here</p>'}
+    </section>`;
+  }).join('')}</div>`;
+}
+
+/* ---------- Variant C: resume feed with attention strip and tag sidebar ---------- */
+let filterC = { statuses: new Set(['active', 'paused']), tag: null };
+function bucketOf(p) {
+  const d = daysAgo(p);
+  if (d < 7) return 'This week';
+  if (d < 31) return 'This month';
+  if (d < 183) return 'Last 6 months';
+  return 'Older';
+}
+function VariantC() {
+  const allTags = [...new Set(PROJECTS.flatMap(p => p.tags))].sort();
+  const list = visible()
+    .filter(p => filterC.statuses.has(p.status))
+    .filter(p => !filterC.tag || p.tags.includes(filterC.tag))
+    .sort((a, b) => new Date(b.last) - new Date(a.last));
+  const attention = PROJECTS.filter(needsAttention);
+  const buckets = ['This week', 'This month', 'Last 6 months', 'Older'];
+  return `<div class="vc">
+    <aside>
+      <h3>Status</h3>
+      ${STATUSES.map(s => `<label><input type="checkbox" data-cstatus="${s}" ${filterC.statuses.has(s) ? 'checked' : ''}> <span class="status s-${s}">${s}</span> <span class="muted">${PROJECTS.filter(p => p.status === s).length}</span></label>`).join('')}
+      <h3>Tags</h3>
+      <label><input type="radio" name="ctag" data-ctag="" ${!filterC.tag ? 'checked' : ''}> any</label>
+      ${allTags.map(t => `<label><input type="radio" name="ctag" data-ctag="${esc(t)}" ${filterC.tag === t ? 'checked' : ''}> ${esc(t)}</label>`).join('')}
+    </aside>
+    <main>
+      ${attention.length ? `<section class="attention"><h2>Needs attention (${attention.length})</h2><ul>
+        ${attention.map(p => `<li><b>${esc(p.name)}</b>: ${gitHtml(p)} ${actionsHtml(p)}</li>`).join('')}</ul></section>` : ''}
+      ${buckets.map(b => {
+        const items = list.filter(p => bucketOf(p) === b);
+        if (!items.length) return '';
+        return `<section class="bucket"><h2>${b}</h2>${items.map(p => `<div class="row ${p.missing ? 'is-missing' : ''}">
+          <div><div class="name">${esc(p.name)}</div><div class="muted">${descHtml(p)}</div>
+            <div class="meta">${statusHtml(p)}<span class="muted">${rel(p)}</span>${gitHtml(p)}${tagsHtml(p)}${suggestion(p) ? `<span class="suggest">${suggestion(p)}</span>` : ''}</div></div>
+          ${actionsHtml(p)}</div>`).join('')}</section>`;
+      }).join('') || '<p class="muted">No Projects match.</p>'}
+      <p class="muted">Done and abandoned are hidden by default. Tick them on the left to show them.</p>
+    </main></div>`;
+}
+
+/* ---------- switcher + wiring ---------- */
+const VARIANTS = [
+  { key: 'A', name: 'Dense table', render: VariantA },
+  { key: 'B', name: 'Board by Status', render: VariantB },
+  { key: 'C', name: 'Resume feed + attention', render: VariantC },
+];
+const params = new URLSearchParams(location.search);
+let current = Math.max(0, VARIANTS.findIndex(v => v.key === (params.get('variant') || 'A').toUpperCase()));
+
+function render() {
+  const v = VARIANTS[current];
+  document.getElementById('root').innerHTML = v.render();
+  document.getElementById('vlabel').textContent = `${v.key} (${v.name})  ·  ${current + 1}/${VARIANTS.length}`;
+  document.getElementById('count').textContent = `${PROJECTS.length} Projects`;
+  document.title = `Main Screen Prototype ${v.key}`;
+}
+function go(delta) {
+  current = (current + delta + VARIANTS.length) % VARIANTS.length;
+  const u = new URL(location.href); u.searchParams.set('variant', VARIANTS[current].key);
+  try { history.replaceState(null, '', u); } catch (e) { /* file:// in some browsers */ }
+  render();
+}
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+document.getElementById('prev').onclick = () => go(-1);
+document.getElementById('next').onclick = () => go(1);
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input, textarea, [contenteditable]')) return;
+  if (e.key === 'ArrowLeft') go(-1);
+  if (e.key === 'ArrowRight') go(1);
+});
+document.getElementById('q').addEventListener('input', e => { query = e.target.value.trim().toLowerCase(); render(); });
+document.getElementById('refresh').onclick = () => toast('Would re-scan Scan Roots and re-read git info');
+document.getElementById('add').onclick = () => toast('Would open a folder picker');
+document.getElementById('root').addEventListener('click', e => {
+  const a = e.target.closest('[data-act]');
+  if (a) return toast(`${a.dataset.act}: ${a.dataset.name}`);
+  const th = e.target.closest('[data-sort]');
+  if (th) { const k = th.dataset.sort; sortA = { key: k, dir: sortA.key === k ? -sortA.dir : (k === 'name' ? 1 : -1) }; render(); }
+});
+document.getElementById('root').addEventListener('change', e => {
+  const s = e.target.dataset.cstatus;
+  if (s) { e.target.checked ? filterC.statuses.add(s) : filterC.statuses.delete(s); render(); }
+  if (e.target.dataset.ctag !== undefined) { filterC.tag = e.target.dataset.ctag || null; render(); }
+});
+render();
+</script>
+</body>
+</html>
