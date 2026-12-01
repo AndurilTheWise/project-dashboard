@@ -38,8 +38,9 @@ export default function App() {
         setOpenId(id);
       },
       onRemove: (id) => void removeProject(id),
+      onPatch: (id, patch) => void updateProject(id, patch),
     }),
-    [removeProject],
+    [removeProject, updateProject],
   );
 
   const close = useCallback(() => {

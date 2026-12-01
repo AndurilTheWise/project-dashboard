@@ -3,7 +3,9 @@ import { type KeyboardEvent, useEffect, useId, useRef } from "react";
 import { DrawerActions } from "../actions/DrawerActions";
 import type { Project, ProjectHealth, ProjectPatch } from "../api/catalog";
 import { relativeTime } from "../board/relativeTime";
+import { shouldNudge } from "../board/nudge";
 import { MissingPanel } from "../missing/MissingPanel";
+import { Nudge } from "../nudge/Nudge";
 import { STATUS_COLUMNS } from "../board/statuses";
 import { DescriptionField } from "./DescriptionField";
 import { GitDetails } from "./GitDetails";
@@ -105,6 +107,13 @@ export function ProjectDrawer({
           )}
           <div className="drawer__field">
             <h3 className="drawer__section-title">Project Status</h3>
+            {shouldNudge(project, now) && (
+              <Nudge
+                size="md"
+                onPause={() => onUpdate({ status: "paused" })}
+                onKeepActive={() => onUpdate({ dismissSuggestion: true })}
+              />
+            )}
             <StatusPicker value={project.status} onChange={(status) => onUpdate({ status })} />
           </div>
           <DescriptionField

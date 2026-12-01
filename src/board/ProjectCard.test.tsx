@@ -8,7 +8,7 @@ import { ProjectCard } from "./ProjectCard";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => []) }));
 
 const NOW = new Date("2026-12-01T12:00:00Z");
-const NO_OP = { onOpen: () => {}, onLocate: () => {}, onRemove: () => {} };
+const NO_OP = { onOpen: () => {}, onLocate: () => {}, onRemove: () => {}, onPatch: () => {} };
 
 function renderCard(health?: ProjectHealth, lastActivity: string | null = "2026-11-29T12:00:00Z") {
   render(
