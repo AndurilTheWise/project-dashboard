@@ -37,10 +37,23 @@ pub enum GitError {
     NotInstalled,
     #[error("git took too long to answer")]
     TimedOut,
+    /// git refuses repos owned by another Windows user ("dubious ownership").
+    #[error("{0}")]
+    DubiousOwnership(String),
+    /// "Filename too long": the repo needs `core.longpaths`.
+    #[error("{0}")]
+    PathTooLong(String),
     #[error("{0}")]
     Failed(String),
 }
 
 pub trait GitReader: Sync {
     fn read(&self, repo: &Path) -> Result<GitFacts, GitError>;
+
+    /// Adds `repo` to git's global `safe.directory` list ("Trust this folder").
+    fn trust_directory(&self, _repo: &Path) -> Result<(), GitError> {
+        Err(GitError::Failed(
+            "trusting folders isn't supported here".into(),
+        ))
+    }
 }

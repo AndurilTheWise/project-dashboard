@@ -27,6 +27,14 @@ pub enum ProjectHealth {
     Error {
         message: String,
     },
+    /// git refused the folder: it belongs to another Windows user.
+    Untrusted {
+        message: String,
+    },
+    /// git hit Windows' path length limit.
+    PathTooLong {
+        message: String,
+    },
     /// git isn't installed.
     Unavailable,
 }
@@ -119,6 +127,14 @@ pub fn derive<G: GitReader + ?Sized>(project: &Project, git: &G) -> Derived {
         Ok(facts) => Derived {
             last_activity: repo_last_activity(&project.path, &facts),
             health: ProjectHealth::Repo(RepoHealth::from_facts(&facts)),
+        },
+        Err(GitError::DubiousOwnership(message)) => Derived {
+            health: ProjectHealth::Untrusted { message },
+            last_activity: None,
+        },
+        Err(GitError::PathTooLong(message)) => Derived {
+            health: ProjectHealth::PathTooLong { message },
+            last_activity: None,
         },
         Err(GitError::NotInstalled) => Derived {
             health: ProjectHealth::Unavailable,
@@ -310,6 +326,40 @@ mod tests {
         assert_eq!(missing_git.health, ProjectHealth::Unavailable);
         assert!(
             matches!(broken.health, ProjectHealth::Error { ref message } if message.contains("too long"))
+        );
+    }
+
+    #[test]
+    fn owner_mismatch_and_long_paths_get_their_own_states() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::create_dir(tmp.path().join(".git")).unwrap();
+        let p = project("p_1", tmp.path());
+
+        let untrusted = derive(
+            &p,
+            &FakeGit(Err(GitError::DubiousOwnership("dubious".into()))),
+        );
+        let too_long = derive(&p, &FakeGit(Err(GitError::PathTooLong("too long".into()))));
+
+        assert_eq!(
+            untrusted.health,
+            ProjectHealth::Untrusted {
+                message: "dubious".into()
+            }
+        );
+        assert_eq!(
+            too_long.health,
+            ProjectHealth::PathTooLong {
+                message: "too long".into()
+            }
+        );
+        assert_eq!(
+            serde_json::to_value(&untrusted.health).unwrap()["kind"],
+            "untrusted"
+        );
+        assert_eq!(
+            serde_json::to_value(&too_long.health).unwrap()["kind"],
+            "pathTooLong"
         );
     }
 

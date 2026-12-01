@@ -32,6 +32,10 @@ pub enum ServiceError {
     Patch(#[from] PatchError),
     #[error(transparent)]
     Relocate(#[from] RelocateError),
+    #[error("the Project's folder can't be found")]
+    ProjectMissing,
+    #[error("git couldn't do that: {0}")]
+    Git(crate::git::GitError),
 }
 
 /// What the Locate flow shows about a chosen folder before the owner confirms.
@@ -180,7 +184,36 @@ impl CatalogService {
     ) -> Result<Board, ServiceError> {
         let _writing = self.writing.lock().unwrap_or_else(|e| e.into_inner());
         let moved = relocate(&self.catalog(now)?, id, new_path)?;
-        let project = moved
+        self.rederive_and_save(moved, id, now)
+    }
+
+    /// "Trust this folder": adds the Project's folder to git's global `safe.directory`
+    /// (after the owner confirmed in the UI), then re-reads its git health.
+    pub fn trust_folder(&self, id: &str, now: DateTime<Utc>) -> Result<Board, ServiceError> {
+        let _writing = self.writing.lock().unwrap_or_else(|e| e.into_inner());
+        let catalog = self.catalog(now)?;
+        let project = catalog
+            .projects
+            .iter()
+            .find(|p| p.id == id)
+            .ok_or(ServiceError::UnknownProject)?;
+        if project.missing || !project.path.is_dir() {
+            return Err(ServiceError::ProjectMissing);
+        }
+        self.git
+            .trust_directory(&project.path)
+            .map_err(ServiceError::Git)?;
+        self.rederive_and_save(catalog.clone(), id, now)
+    }
+
+    /// Re-reads git for one Project in `catalog`, caches its Last Activity and health, and saves.
+    fn rederive_and_save(
+        &self,
+        catalog: Catalog,
+        id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<Board, ServiceError> {
+        let project = catalog
             .projects
             .iter()
             .find(|p| p.id == id)
@@ -191,7 +224,7 @@ impl CatalogService {
             ..project.clone()
         };
         let after = Catalog {
-            projects: moved
+            projects: catalog
                 .projects
                 .iter()
                 .map(|p| {
@@ -202,7 +235,7 @@ impl CatalogService {
                     }
                 })
                 .collect(),
-            ..moved.clone()
+            ..catalog.clone()
         };
         self.store.save(&after, now.date_naive())?;
         *self.cached.lock().unwrap_or_else(|e| e.into_inner()) = Some(after);
@@ -554,6 +587,64 @@ mod tests {
             }
         );
         assert!(svc.check_folder(&f.desktop.join("nope")).is_err());
+    }
+
+    /// Refuses every repo as "dubious ownership" until `trust_directory` is called.
+    struct DistrustfulGit {
+        trusted: std::sync::Mutex<Vec<PathBuf>>,
+    }
+
+    impl GitReader for DistrustfulGit {
+        fn read(&self, repo: &Path) -> Result<GitFacts, GitError> {
+            if self.trusted.lock().unwrap().iter().any(|p| p == repo) {
+                FakeGit { commit_days_ago: 1 }.read(repo)
+            } else {
+                Err(GitError::DubiousOwnership(
+                    "detected dubious ownership".into(),
+                ))
+            }
+        }
+
+        fn trust_directory(&self, repo: &Path) -> Result<(), GitError> {
+            self.trusted.lock().unwrap().push(repo.to_path_buf());
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn trusting_a_folder_rereads_its_git_health() {
+        let f = fixture();
+        let svc = CatalogService::new(
+            CatalogStore::new(&f.data),
+            vec![("sr_desktop".into(), f.desktop.clone())],
+            Box::new(DistrustfulGit {
+                trusted: std::sync::Mutex::new(vec![]),
+            }),
+        );
+        let board = svc.rescan(now()).unwrap();
+        let id = board.catalog.projects[0].id.clone();
+        assert!(matches!(board.health[&id], ProjectHealth::Untrusted { .. }));
+
+        let trusted = svc.trust_folder(&id, now()).unwrap();
+
+        assert!(matches!(trusted.health[&id], ProjectHealth::Repo(_)));
+        let other = &board.catalog.projects[1].id;
+        assert!(
+            matches!(trusted.health[other], ProjectHealth::Untrusted { .. }),
+            "only the chosen folder is trusted"
+        );
+    }
+
+    #[test]
+    fn trusting_needs_a_present_project() {
+        let f = fixture();
+        let svc = service(&f);
+        svc.rescan(now()).unwrap();
+
+        assert!(matches!(
+            svc.trust_folder("p_nope", now()),
+            Err(ServiceError::UnknownProject)
+        ));
     }
 
     #[test]

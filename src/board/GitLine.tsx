@@ -19,6 +19,20 @@ export function GitLine({ health }: GitLineProps) {
           </span>
         </div>
       );
+    case "untrusted":
+      return (
+        <div className="git mono">
+          <span className="git__warn">Git refused to read this folder (owner mismatch)</span>
+        </div>
+      );
+    case "pathTooLong":
+      return (
+        <div className="git mono">
+          <span className="git__warn" title={health.message}>
+            git error: path too long
+          </span>
+        </div>
+      );
     case "unavailable":
       return <div className="git mono">git unavailable</div>;
     default:

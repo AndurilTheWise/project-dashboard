@@ -1,3 +1,4 @@
+import "./git/git.css";
 import { useCallback, useMemo, useState } from "react";
 import { QuickActionsProvider, useQuickActions } from "./actions/QuickActionsContext";
 import type { ProjectHealth } from "./api/catalog";
@@ -8,6 +9,7 @@ import { ErrorBanner } from "./components/ErrorBanner";
 import { Toast } from "./components/Toast";
 import { TopBar } from "./components/TopBar";
 import { ProjectDrawer } from "./drawer/ProjectDrawer";
+import { GitMissingBanner } from "./git/GitMissingBanner";
 import { NoResults } from "./search/NoResults";
 import { matchesQuery } from "./search/matches";
 
@@ -20,7 +22,8 @@ function focusCard(id: string): void {
 }
 
 export default function App() {
-  const { board, isScanning, error, refresh, updateProject, locateProject, removeProject } = useBoard();
+  const { board, isScanning, error, refresh, updateProject, locateProject, removeProject, trustFolder } =
+    useBoard();
   const [openId, setOpenId] = useState<string | null>(null);
   const [autoLocate, setAutoLocate] = useState(false);
   const [query, setQuery] = useState("");
@@ -28,6 +31,7 @@ export default function App() {
   const visible = useMemo(() => projects.filter((p) => matchesQuery(p, query)), [projects, query]);
   const hasNoMatches = query.trim() !== "" && visible.length === 0;
   const health = board?.health ?? NO_HEALTH;
+  const isGitMissing = Object.values(health).some((h) => h.kind === "unavailable");
   const openProject = projects.find((p) => p.id === openId);
   const now = new Date();
   const defaultEditorId = board?.catalog.settings.defaultEditor ?? "vscode";
@@ -55,35 +59,37 @@ export default function App() {
 
   return (
     <QuickActionsProvider defaultEditorId={defaultEditorId}>
-    <div className="app">
-      <TopBar
+      <div className="app">
+        <TopBar
           projectCount={projects.length}
           isScanning={isScanning}
           onRefresh={refresh}
           query={query}
           onQueryChange={setQuery}
         />
-      {error && <ErrorBanner message={error} />}
-      {hasNoMatches ? (
+        {error && <ErrorBanner message={error} />}
+        {isGitMissing && <GitMissingBanner />}
+        {hasNoMatches ? (
           <NoResults query={query} onClear={() => setQuery("")} />
         ) : (
           <Board projects={visible} health={health} now={now} handlers={handlers} />
         )}
-      {openProject && (
-        <ProjectDrawer
-          project={openProject}
-          health={health[openProject.id]}
-          now={now}
-          defaultEditorId={defaultEditorId}
-          onUpdate={(patch) => void updateProject(openProject.id, patch)}
-          autoLocate={autoLocate}
-          onLocate={(path) => locateProject(openProject.id, path)}
-          onRemove={() => void removeProject(openProject.id)}
-          onClose={close}
-        />
-      )}
-      <LaunchFailureToast />
-    </div>
+        {openProject && (
+          <ProjectDrawer
+            project={openProject}
+            health={health[openProject.id]}
+            now={now}
+            defaultEditorId={defaultEditorId}
+            onUpdate={(patch) => void updateProject(openProject.id, patch)}
+            autoLocate={autoLocate}
+            onLocate={(path) => locateProject(openProject.id, path)}
+            onRemove={() => void removeProject(openProject.id)}
+            onTrust={() => trustFolder(openProject.id)}
+            onClose={close}
+          />
+        )}
+        <LaunchFailureToast />
+      </div>
     </QuickActionsProvider>
   );
 }

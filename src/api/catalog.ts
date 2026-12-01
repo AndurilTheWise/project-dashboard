@@ -64,6 +64,10 @@ export type ProjectHealth =
   | { kind: "notRepo" }
   | { kind: "missing" }
   | { kind: "error"; message: string }
+  /** git refused the folder: it belongs to another Windows user. */
+  | { kind: "untrusted"; message: string }
+  /** git hit Windows' path length limit. */
+  | { kind: "pathTooLong"; message: string }
   | { kind: "unavailable" };
 
 /** What the board renders: the Catalog plus health keyed by Project id. */
@@ -73,7 +77,16 @@ export interface Board {
 }
 
 export function needsAttention(health: ProjectHealth | undefined): boolean {
-  return health?.kind === "repo" ? health.needsAttention : health?.kind === "error";
+  switch (health?.kind) {
+    case "repo":
+      return health.needsAttention;
+    case "error":
+    case "untrusted":
+    case "pathTooLong":
+      return true;
+    default:
+      return false;
+  }
 }
 
 export function getBoard(): Promise<Board> {
