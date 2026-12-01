@@ -1,7 +1,8 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { QuickActionsProvider, useQuickActions } from "./actions/QuickActionsContext";
 import type { ProjectHealth } from "./api/catalog";
 import { Board } from "./board/Board";
+import type { CardHandlers } from "./board/cardHandlers";
 import { useBoard } from "./board/useBoard";
 import { ErrorBanner } from "./components/ErrorBanner";
 import { Toast } from "./components/Toast";
@@ -17,13 +18,29 @@ function focusCard(id: string): void {
 }
 
 export default function App() {
-  const { board, isScanning, error, refresh, updateProject } = useBoard();
+  const { board, isScanning, error, refresh, updateProject, locateProject, removeProject } = useBoard();
   const [openId, setOpenId] = useState<string | null>(null);
+  const [autoLocate, setAutoLocate] = useState(false);
   const projects = board?.catalog.projects ?? [];
   const health = board?.health ?? NO_HEALTH;
   const openProject = projects.find((p) => p.id === openId);
   const now = new Date();
   const defaultEditorId = board?.catalog.settings.defaultEditor ?? "vscode";
+
+  const handlers = useMemo<CardHandlers>(
+    () => ({
+      onOpen: (id) => {
+        setAutoLocate(false);
+        setOpenId(id);
+      },
+      onLocate: (id) => {
+        setAutoLocate(true);
+        setOpenId(id);
+      },
+      onRemove: (id) => void removeProject(id),
+    }),
+    [removeProject],
+  );
 
   const close = useCallback(() => {
     if (openId) focusCard(openId);
@@ -35,7 +52,7 @@ export default function App() {
     <div className="app">
       <TopBar projectCount={projects.length} isScanning={isScanning} onRefresh={refresh} />
       {error && <ErrorBanner message={error} />}
-      <Board projects={projects} health={health} now={now} onOpen={setOpenId} />
+      <Board projects={projects} health={health} now={now} handlers={handlers} />
       {openProject && (
         <ProjectDrawer
           project={openProject}
@@ -43,6 +60,9 @@ export default function App() {
           now={now}
           defaultEditorId={defaultEditorId}
           onUpdate={(patch) => void updateProject(openProject.id, patch)}
+          autoLocate={autoLocate}
+          onLocate={(path) => locateProject(openProject.id, path)}
+          onRemove={() => void removeProject(openProject.id)}
           onClose={close}
         />
       )}

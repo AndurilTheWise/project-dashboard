@@ -8,11 +8,12 @@ import { ProjectCard } from "./ProjectCard";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => []) }));
 
 const NOW = new Date("2026-12-01T12:00:00Z");
+const NO_OP = { onOpen: () => {}, onLocate: () => {}, onRemove: () => {} };
 
 function renderCard(health?: ProjectHealth, lastActivity: string | null = "2026-11-29T12:00:00Z") {
   render(
     <QuickActionsProvider defaultEditorId="vscode">
-      <ProjectCard project={makeProject({ lastActivity })} health={health} now={NOW} onOpen={() => {}} />
+      <ProjectCard project={makeProject({ lastActivity })} health={health} now={NOW} handlers={NO_OP} />
     </QuickActionsProvider>,
   );
   return screen.getByRole("article");

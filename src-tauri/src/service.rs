@@ -3,7 +3,7 @@
 //! Kept free of Tauri types so it can be tested directly; `commands.rs` wraps it.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -11,10 +11,14 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 
 use crate::catalog::patch::apply_patch;
-use crate::catalog::{Catalog, CatalogStore, PatchError, ProjectPatch, ScanRoot, StoreError};
+use crate::catalog::relocate::{relocate, remove};
+use crate::catalog::{
+    Catalog, CatalogStore, PatchError, Project, ProjectPatch, RelocateError, ScanRoot, StoreError,
+};
 use crate::git::GitReader;
 use crate::scan;
-use crate::scan::health::{ProjectHealth, derive_all};
+use crate::scan::discover::is_repo;
+use crate::scan::health::{ProjectHealth, derive, derive_all};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ServiceError {
@@ -26,6 +30,17 @@ pub enum ServiceError {
     UnknownProject,
     #[error(transparent)]
     Patch(#[from] PatchError),
+    #[error(transparent)]
+    Relocate(#[from] RelocateError),
+}
+
+/// What the Locate flow shows about a chosen folder before the owner confirms.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderCheck {
+    pub is_repo: bool,
+    /// Current branch when it's a repo and git could read it.
+    pub branch: Option<String>,
 }
 
 /// What the board renders: the stored Catalog plus derived health, keyed by Project id.
@@ -154,6 +169,86 @@ impl CatalogService {
             *self.cached.lock().unwrap_or_else(|e| e.into_inner()) = Some(after);
         }
         self.board(now)
+    }
+
+    /// Points a Missing Project at its folder's new location and reads its git health there.
+    pub fn locate_project(
+        &self,
+        id: &str,
+        new_path: &Path,
+        now: DateTime<Utc>,
+    ) -> Result<Board, ServiceError> {
+        let _writing = self.writing.lock().unwrap_or_else(|e| e.into_inner());
+        let moved = relocate(&self.catalog(now)?, id, new_path)?;
+        let project = moved
+            .projects
+            .iter()
+            .find(|p| p.id == id)
+            .ok_or(ServiceError::UnknownProject)?;
+        let derived = derive(project, self.git.as_ref());
+        let refreshed = Project {
+            last_activity: derived.last_activity.or(project.last_activity),
+            ..project.clone()
+        };
+        let after = Catalog {
+            projects: moved
+                .projects
+                .iter()
+                .map(|p| {
+                    if p.id == id {
+                        refreshed.clone()
+                    } else {
+                        p.clone()
+                    }
+                })
+                .collect(),
+            ..moved.clone()
+        };
+        self.store.save(&after, now.date_naive())?;
+        *self.cached.lock().unwrap_or_else(|e| e.into_inner()) = Some(after);
+        self.health
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id.to_string(), derived.health);
+        self.board(now)
+    }
+
+    /// Takes a Project off the dashboard. Nothing on disk changes.
+    pub fn remove_project(&self, id: &str, now: DateTime<Utc>) -> Result<Board, ServiceError> {
+        let _writing = self.writing.lock().unwrap_or_else(|e| e.into_inner());
+        let after = remove(&self.catalog(now)?, id)?;
+        self.store.save(&after, now.date_naive())?;
+        *self.cached.lock().unwrap_or_else(|e| e.into_inner()) = Some(after);
+        self.health
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(id);
+        self.board(now)
+    }
+
+    /// Describes a folder for the Locate flow: does it exist, is it a repo, which branch.
+    pub fn check_folder(&self, path: &Path) -> Result<FolderCheck, ServiceError> {
+        if !path.is_absolute() || !path.is_dir() {
+            return Err(RelocateError::NotAFolder.into());
+        }
+        if !is_repo(path) {
+            return Ok(FolderCheck {
+                is_repo: false,
+                branch: None,
+            });
+        }
+        let branch = self
+            .git
+            .read(path)
+            .ok()
+            .and_then(|facts| match facts.status.head {
+                crate::git::Head::Branch(name) => Some(name),
+                crate::git::Head::Detached(_) => None,
+            });
+        Ok(FolderCheck {
+            is_repo: true,
+            branch,
+        })
     }
 
     fn fresh_catalog(&self, now: DateTime<Utc>) -> Catalog {
@@ -382,6 +477,83 @@ mod tests {
             fs::read_to_string(f.data.join("catalog.json")).unwrap(),
             before
         );
+    }
+
+    #[test]
+    fn locating_a_missing_project_moves_it_and_reads_git_there() {
+        let f = fixture();
+        let svc = service(&f);
+        let board = svc.rescan(now()).unwrap();
+        let grain = board
+            .catalog
+            .projects
+            .iter()
+            .find(|p| p.name == "Grain")
+            .unwrap()
+            .clone();
+        let new_home = f.desktop.parent().unwrap().join("Archive").join("Grain");
+        fs::create_dir_all(new_home.parent().unwrap()).unwrap();
+        fs::rename(f.desktop.join("Grain"), &new_home).unwrap();
+        let missing = svc.rescan(now()).unwrap();
+        assert!(matches!(missing.health[&grain.id], ProjectHealth::Missing));
+
+        let located = svc.locate_project(&grain.id, &new_home, now()).unwrap();
+
+        let p = located
+            .catalog
+            .projects
+            .iter()
+            .find(|p| p.id == grain.id)
+            .unwrap();
+        assert_eq!(p.path, new_home);
+        assert!(!p.missing);
+        assert!(matches!(located.health[&grain.id], ProjectHealth::Repo(_)));
+        assert_eq!(
+            service(&f).catalog(now()).unwrap(),
+            located.catalog,
+            "saved"
+        );
+    }
+
+    #[test]
+    fn removed_discovered_projects_stay_removed_after_a_scan() {
+        let f = fixture();
+        let svc = service(&f);
+        let id = svc.rescan(now()).unwrap().catalog.projects[0].id.clone();
+
+        let after_remove = svc.remove_project(&id, now()).unwrap();
+        let after_scan = svc.rescan(now()).unwrap();
+
+        assert_eq!(after_remove.catalog.projects.len(), 1);
+        assert!(!after_remove.health.contains_key(&id));
+        assert_eq!(after_scan.catalog.projects.len(), 1);
+    }
+
+    #[test]
+    fn check_folder_describes_repos_and_plain_folders() {
+        let f = fixture();
+        let svc = service(&f);
+        let plain = f.desktop.join("notes");
+        fs::create_dir_all(&plain).unwrap();
+
+        let repo = svc.check_folder(&f.desktop.join("Grain")).unwrap();
+        let not_repo = svc.check_folder(&plain).unwrap();
+
+        assert_eq!(
+            repo,
+            FolderCheck {
+                is_repo: true,
+                branch: Some("main".into())
+            }
+        );
+        assert_eq!(
+            not_repo,
+            FolderCheck {
+                is_repo: false,
+                branch: None
+            }
+        );
+        assert!(svc.check_folder(&f.desktop.join("nope")).is_err());
     }
 
     #[test]

@@ -20,6 +20,8 @@ pub fn run() {
     tauri::Builder::default()
         // Used only from Rust (Explorer); the webview gets no opener permissions.
         .plugin(tauri_plugin_opener::init())
+        // Folder picker, called from Rust only.
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let paths = app.path();
             let store = CatalogStore::new(paths.app_data_dir()?);
@@ -43,7 +45,11 @@ pub fn run() {
             commands::list_editors,
             commands::open_in_editor,
             commands::open_terminal,
-            commands::open_in_explorer
+            commands::open_in_explorer,
+            commands::pick_folder,
+            commands::check_folder,
+            commands::locate_project,
+            commands::remove_project
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -1,5 +1,7 @@
 import { CardActions } from "../actions/CardActions";
 import { type Project, type ProjectHealth, needsAttention } from "../api/catalog";
+import { CardMissing } from "../missing/CardMissing";
+import type { CardHandlers } from "./cardHandlers";
 import { GitLine } from "./GitLine";
 import { relativeTime } from "./relativeTime";
 
@@ -7,22 +9,27 @@ interface ProjectCardProps {
   project: Project;
   health: ProjectHealth | undefined;
   now: Date;
-  onOpen: (id: string) => void;
+  handlers: CardHandlers;
 }
 
-export function ProjectCard({ project, health, now, onOpen }: ProjectCardProps) {
-  const className = needsAttention(health) ? "card card--attention" : "card";
+export function ProjectCard({ project, health, now, handlers }: ProjectCardProps) {
+  const className = project.missing
+    ? "card card--missing"
+    : needsAttention(health)
+      ? "card card--attention"
+      : "card";
 
   return (
     <article className={className} data-project-id={project.id}>
       <div className="card__top">
         <h3 className="card__name">
           {/* The button's ::after covers the whole card, so a click anywhere opens the drawer. */}
-          <button type="button" className="card__open" onClick={() => onOpen(project.id)}>
+          <button type="button" className="card__open" onClick={() => handlers.onOpen(project.id)}>
             {project.name}
           </button>
         </h3>
-        {project.lastActivity && (
+        {project.missing && <span className="badge badge--missing">Missing</span>}
+        {!project.missing && project.lastActivity && (
           <span className="card__when" title={project.lastActivity}>
             {relativeTime(project.lastActivity, now)}
           </span>
@@ -45,7 +52,15 @@ export function ProjectCard({ project, health, now, onOpen }: ProjectCardProps) 
         </div>
       )}
       <GitLine health={health} />
-      {!project.missing && <CardActions projectId={project.id} />}
+      {project.missing ? (
+        <CardMissing
+          path={project.path}
+          onLocate={() => handlers.onLocate(project.id)}
+          onRemove={() => handlers.onRemove(project.id)}
+        />
+      ) : (
+        <CardActions projectId={project.id} />
+      )}
     </article>
   );
 }

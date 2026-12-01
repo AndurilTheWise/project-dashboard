@@ -324,3 +324,28 @@
   /* Room for the first card's toolbar, which sits above its top edge. */
   padding-top: 16px;
 }
+
+/* Missing: dashed red border, badge, old path, Locate… / Remove (docs/spec.md §6.1). */
+.card--missing,
+.card--missing:hover,
+.column--quiet .card--missing,
+.column--quiet .card--missing:hover {
+  background: #21182b;
+  border: 1px dashed #c2565a;
+}
+.badge--missing {
+  background: var(--color-missing);
+}
+.card__old-path {
+  margin: 0;
+  font-size: 10.5px;
+  color: #d6a9b4;
+  overflow-wrap: anywhere;
+}
+.card__missing-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
