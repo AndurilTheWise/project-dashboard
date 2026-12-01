@@ -1,0 +1,49 @@
+/*
+ * Design tokens from the Claude Design canvas (docs/spec.md §6, issue #3).
+ * Dark navy only; no light theme in v1.
+ */
+:root {
+  /* Surfaces */
+  --color-base: #0a1122;
+  --color-header: #0d162c;
+  --color-column: #0f1a33;
+  --color-card: #172647;
+  --color-input: #0a1226;
+
+  /* Lines */
+  --color-line: #1b2a4c;
+  --color-line-quiet: #15223f;
+  --color-line-card: #263a66;
+  --color-line-dashed: #24365e;
+  --color-line-strong: #43619a;
+
+  /* Text */
+  --color-text: #e8eefa;
+  --color-text-strong: #f0f5ff;
+  --color-text-muted: #8fa2ca;
+  --color-text-faint: #8798bc;
+
+  /* Accents */
+  --color-primary: #6e97ff;
+  --color-focus: #8fb0ff;
+  --color-attention: #ff8a5c;
+  --color-missing: #ff7a6b;
+
+  /* Project Status (also differ in shape, see board.css) */
+  --status-active: #4fe09a;
+  --status-paused: #f4c04e;
+  --status-done: #93c0f2;
+  --status-abandoned: #9299a8;
+
+  /* Type */
+  --font-ui: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, monospace;
+
+  /* Shape */
+  --radius-column: 14px;
+  --radius-card: 12px;
+  --radius-control: 9px;
+
+  /* Motion */
+  --duration-fast: 120ms;
+}

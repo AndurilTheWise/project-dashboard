@@ -1,0 +1,103 @@
+.board {
+  flex: 1;
+  min-height: 0;
+  overflow-x: auto;
+  padding: 14px 16px 16px;
+}
+
+/* Active and Paused get a little more room than the quieter columns. */
+.board__grid {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.14fr) minmax(0, 1.14fr)
+    minmax(0, 0.93fr) minmax(0, 0.93fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 12px;
+  height: 100%;
+  min-width: 940px;
+}
+
+/* Each Status sets --st; the mark's shape differs too, not just its colour. */
+.status-active { --st: var(--status-active); }
+.status-paused { --st: var(--status-paused); }
+.status-done { --st: var(--status-done); }
+.status-abandoned { --st: var(--status-abandoned); }
+
+.status-mark {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--st);
+}
+.status-paused .status-mark {
+  border-radius: 0;
+  background: linear-gradient(90deg, var(--st) 0 35%, transparent 35% 65%, var(--st) 65% 100%);
+}
+.status-done .status-mark {
+  border-radius: 3px;
+}
+.status-abandoned .status-mark {
+  background: transparent;
+  border: 2px solid var(--st);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-radius: var(--radius-column);
+  background: var(--color-column);
+  border: 1px solid var(--color-line);
+}
+.column--quiet {
+  background: transparent;
+  border-color: var(--color-line-quiet);
+}
+
+.column__head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 13px 14px 5px;
+}
+.column__title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--st);
+}
+.column__count {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.column__rule {
+  height: 2px;
+  margin: 5px 14px 0;
+  border-radius: 2px;
+  background: var(--st);
+  opacity: 0.45;
+}
+
+.column__cards {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 10px 14px;
+  scrollbar-width: thin;
+  scrollbar-color: #2a3f69 transparent;
+}
+.column__empty {
+  margin: 0;
+  padding: 28px 12px;
+  border: 1px dashed var(--color-line-dashed);
+  border-radius: var(--radius-card);
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--color-text-faint);
+}
