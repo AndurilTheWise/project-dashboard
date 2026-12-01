@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Catalog, errorMessage, getCatalog, rescan } from "../api/catalog";
+import { type Board, errorMessage, getBoard, rescan } from "../api/catalog";
 
-export interface CatalogState {
-  catalog: Catalog | null;
+export interface BoardState {
+  board: Board | null;
   isScanning: boolean;
   error: string | null;
   refresh: () => void;
 }
 
 /**
- * Loads the Catalog for an instant first render, then scans in the background
+ * Loads the saved board for an instant first render, then scans in the background
  * (docs/spec.md §4.1). `refresh` runs another scan; overlapping scans are ignored.
  */
-export function useCatalog(): CatalogState {
-  const [catalog, setCatalog] = useState<Catalog | null>(null);
+export function useBoard(): BoardState {
+  const [board, setBoard] = useState<Board | null>(null);
   const [isScanning, setIsScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const scanning = useRef(false);
@@ -23,7 +23,7 @@ export function useCatalog(): CatalogState {
     scanning.current = true;
     setIsScanning(true);
     try {
-      setCatalog(await rescan());
+      setBoard(await rescan());
       setError(null);
     } catch (e: unknown) {
       setError(errorMessage(e));
@@ -37,10 +37,10 @@ export function useCatalog(): CatalogState {
     let cancelled = false;
     (async () => {
       try {
-        const loaded = await getCatalog();
+        const loaded = await getBoard();
         if (cancelled) return;
-        setCatalog(loaded);
-        if (loaded.settings.rescanOnStartup) await runScan();
+        setBoard(loaded);
+        if (loaded.catalog.settings.rescanOnStartup) await runScan();
       } catch (e: unknown) {
         if (!cancelled) setError(errorMessage(e));
       }
@@ -54,5 +54,5 @@ export function useCatalog(): CatalogState {
     void runScan();
   }, [runScan]);
 
-  return { catalog, isScanning, error, refresh };
+  return { board, isScanning, error, refresh };
 }

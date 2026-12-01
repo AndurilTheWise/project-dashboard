@@ -100,6 +100,9 @@ pub struct Project {
     pub missing: bool,
     #[serde(default)]
     pub missing_since: Option<DateTime<Utc>>,
+    /// Last known Last Activity, cached so the board can render before a scan finishes.
+    #[serde(default)]
+    pub last_activity: Option<DateTime<Utc>>,
     pub added_at: DateTime<Utc>,
 }
 
@@ -139,6 +142,7 @@ mod tests {
             suggestion_dismissed_at: None,
             missing: false,
             missing_since: None,
+            last_activity: None,
             added_at: "2026-12-01T10:00:00Z".parse().unwrap(),
         };
 

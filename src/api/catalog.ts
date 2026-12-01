@@ -38,15 +38,50 @@ export interface Project {
   suggestionDismissedAt: string | null;
   missing: boolean;
   missingSince: string | null;
+  /** Last known Last Activity (ISO 8601), cached between scans. */
+  lastActivity: string | null;
   addedAt: string;
 }
 
-export function getCatalog(): Promise<Catalog> {
-  return invoke<Catalog>("get_catalog");
+/** Mirrors the Rust `RepoHealth` (src-tauri/src/scan/health.rs). */
+export interface RepoHealth {
+  kind: "repo";
+  branch: string | null;
+  detachedAt: string | null;
+  operation: "merge" | "rebase" | null;
+  changed: number;
+  untracked: number;
+  ahead: number;
+  upstream: string | null;
+  hasRemote: boolean;
+  notPushed: boolean;
+  needsAttention: boolean;
 }
 
-export function rescan(): Promise<Catalog> {
-  return invoke<Catalog>("rescan");
+/** Derived, never-stored facts about a Project's folder. */
+export type ProjectHealth =
+  | RepoHealth
+  | { kind: "notRepo" }
+  | { kind: "missing" }
+  | { kind: "error"; message: string }
+  | { kind: "unavailable" };
+
+/** What the board renders: the Catalog plus health keyed by Project id. */
+export interface Board {
+  catalog: Catalog;
+  health: Record<string, ProjectHealth>;
+}
+
+export function needsAttention(health: ProjectHealth | undefined): boolean {
+  return health?.kind === "repo" ? health.needsAttention : health?.kind === "error";
+}
+
+export function getBoard(): Promise<Board> {
+  return invoke<Board>("get_board");
+}
+
+export function rescan(): Promise<Board> {
+  return invoke<Board>("rescan");
 }
 
 /** Tauri commands reject with the Rust error's message string; anything else is unexpected. */

@@ -2,14 +2,18 @@
 //!
 //! Kept free of Tauri types so it can be tested directly; `commands.rs` wraps it.
 
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use chrono::{DateTime, Utc};
+use serde::Serialize;
 
 use crate::catalog::{Catalog, CatalogStore, ScanRoot, StoreError};
+use crate::git::GitReader;
 use crate::scan;
+use crate::scan::health::{ProjectHealth, derive_all};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ServiceError {
@@ -19,22 +23,50 @@ pub enum ServiceError {
     ScanInProgress,
 }
 
+/// What the board renders: the stored Catalog plus derived health, keyed by Project id.
+/// `health` is empty until the first scan of this session finishes.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Board {
+    pub catalog: Catalog,
+    pub health: HashMap<String, ProjectHealth>,
+}
+
 pub struct CatalogService {
     store: CatalogStore,
     built_in_roots: Vec<(String, PathBuf)>,
+    git: Box<dyn GitReader + Send>,
     cached: Mutex<Option<Catalog>>,
+    health: Mutex<HashMap<String, ProjectHealth>>,
     scanning: AtomicBool,
 }
 
 impl CatalogService {
     /// `built_in_roots` are `(id, path)` pairs used to seed a brand-new Catalog.
-    pub fn new(store: CatalogStore, built_in_roots: Vec<(String, PathBuf)>) -> Self {
+    pub fn new(
+        store: CatalogStore,
+        built_in_roots: Vec<(String, PathBuf)>,
+        git: Box<dyn GitReader + Send>,
+    ) -> Self {
         Self {
             store,
             built_in_roots,
+            git,
             cached: Mutex::new(None),
+            health: Mutex::new(HashMap::new()),
             scanning: AtomicBool::new(false),
         }
+    }
+
+    /// The Catalog plus whatever health is known so far, for the instant first render.
+    pub fn board(&self, now: DateTime<Utc>) -> Result<Board, ServiceError> {
+        let catalog = self.catalog(now)?;
+        let health = self
+            .health
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        Ok(Board { catalog, health })
     }
 
     /// The current Catalog: cached, else read from disk, else a fresh one seeded with the built-in Scan Roots.
@@ -52,20 +84,31 @@ impl CatalogService {
         Ok(catalog)
     }
 
-    /// Scans the disk and saves the Catalog if anything changed. Only one scan runs at a time.
-    pub fn rescan(&self, now: DateTime<Utc>) -> Result<Catalog, ServiceError> {
+    /// Scans the disk, reads git for every Project, and saves the Catalog if anything changed.
+    /// Only one scan runs at a time.
+    pub fn rescan(&self, now: DateTime<Utc>) -> Result<Board, ServiceError> {
         if self.scanning.swap(true, Ordering::AcqRel) {
             return Err(ServiceError::ScanInProgress);
         }
         let _guard = ResetOnDrop(&self.scanning);
 
         let before = self.catalog(now)?;
-        let after = scan::scan(&before, now);
+        let known_ids: HashSet<String> = before.projects.iter().map(|p| p.id.clone()).collect();
+        let reconciled = scan::scan(&before, now);
+        let derived = derive_all(&reconciled.projects, self.git.as_ref());
+        let after = scan::apply_derived(reconciled, &derived, &known_ids, now);
+
         if after != before || !self.store.catalog_path().exists() {
             self.store.save(&after, now.date_naive())?;
         }
+        let health: HashMap<String, ProjectHealth> =
+            derived.into_iter().map(|(id, d)| (id, d.health)).collect();
         *self.cached.lock().unwrap_or_else(|e| e.into_inner()) = Some(after.clone());
-        Ok(after)
+        *self.health.lock().unwrap_or_else(|e| e.into_inner()) = health.clone();
+        Ok(Board {
+            catalog: after,
+            health,
+        })
     }
 
     fn fresh_catalog(&self, now: DateTime<Utc>) -> Catalog {
@@ -94,7 +137,31 @@ impl Drop for ResetOnDrop<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::git::{GitError, GitFacts, Head, StatusInfo};
     use std::fs;
+    use std::path::Path;
+
+    /// Every repo reads as clean `main`, last committed `commit_days_ago` days before `now()`.
+    struct FakeGit {
+        commit_days_ago: i64,
+    }
+
+    impl GitReader for FakeGit {
+        fn read(&self, _repo: &Path) -> Result<GitFacts, GitError> {
+            Ok(GitFacts {
+                status: StatusInfo {
+                    head: Head::Branch("main".into()),
+                    upstream: Some("origin/main".into()),
+                    ahead: 0,
+                    changed: vec![],
+                    untracked: vec![],
+                },
+                has_remote: true,
+                last_commit: Some(now() - chrono::Duration::days(self.commit_days_ago)),
+                operation: None,
+            })
+        }
+    }
 
     fn now() -> DateTime<Utc> {
         "2026-12-01T12:00:00Z".parse().unwrap()
@@ -119,11 +186,16 @@ mod tests {
         }
     }
 
-    fn service(f: &Fixture) -> CatalogService {
+    fn service_with(f: &Fixture, commit_days_ago: i64) -> CatalogService {
         CatalogService::new(
             CatalogStore::new(&f.data),
             vec![("sr_desktop".into(), f.desktop.clone())],
+            Box::new(FakeGit { commit_days_ago }),
         )
+    }
+
+    fn service(f: &Fixture) -> CatalogService {
+        service_with(f, 1)
     }
 
     #[test]
@@ -144,13 +216,65 @@ mod tests {
 
         let scanned = service(&f).rescan(now()).unwrap();
 
-        let mut names: Vec<_> = scanned.projects.iter().map(|p| p.name.as_str()).collect();
+        let mut names: Vec<_> = scanned
+            .catalog
+            .projects
+            .iter()
+            .map(|p| p.name.as_str())
+            .collect();
         names.sort();
         assert_eq!(names, vec!["Grain", "brainscans"]);
 
         // A new service (as after an app restart) reads the same Projects back.
         let reloaded = service(&f).catalog(now()).unwrap();
-        assert_eq!(reloaded, scanned);
+        assert_eq!(reloaded, scanned.catalog);
+    }
+
+    #[test]
+    fn rescan_reports_health_and_caches_last_activity() {
+        let f = fixture();
+        let svc = service(&f);
+
+        let board = svc.rescan(now()).unwrap();
+
+        assert_eq!(board.health.len(), 2);
+        assert!(
+            board
+                .health
+                .values()
+                .all(|h| matches!(h, ProjectHealth::Repo(_)))
+        );
+        assert!(
+            board
+                .catalog
+                .projects
+                .iter()
+                .all(|p| p.last_activity.is_some()),
+            "Last Activity is cached in the Catalog"
+        );
+        assert_eq!(svc.board(now()).unwrap().health, board.health);
+    }
+
+    #[test]
+    fn stale_new_projects_start_paused() {
+        let f = fixture();
+
+        let board = service_with(&f, 200).rescan(now()).unwrap();
+
+        assert!(
+            board
+                .catalog
+                .projects
+                .iter()
+                .all(|p| p.status == crate::status::ProjectStatus::Paused)
+        );
+    }
+
+    #[test]
+    fn health_is_empty_before_the_first_scan() {
+        let f = fixture();
+
+        assert!(service(&f).board(now()).unwrap().health.is_empty());
     }
 
     #[test]
@@ -201,5 +325,37 @@ mod tests {
             fs::read_to_string(f.data.join("catalog.json")).unwrap(),
             "garbage"
         );
+    }
+}
+
+/// Manual benchmark against the owner's real folders (read-only; the Catalog goes to a temp dir).
+/// Run with `cargo test --release -- --ignored real_scan --nocapture`.
+#[cfg(test)]
+mod benchmark {
+    use super::*;
+    use crate::git::CliGit;
+    use std::time::Instant;
+
+    #[test]
+    #[ignore = "reads the real Desktop; run by hand"]
+    fn real_scan_is_fast() {
+        let home = PathBuf::from(std::env::var("USERPROFILE").expect("USERPROFILE"));
+        let tmp = tempfile::tempdir().unwrap();
+        let svc = CatalogService::new(
+            CatalogStore::new(tmp.path()),
+            vec![
+                ("sr_desktop".into(), home.join("Desktop")),
+                ("sr_coding".into(), home.join("Desktop").join("Coding")),
+                ("sr_github".into(), home.join("Documents").join("GitHub")),
+            ],
+            Box::new(CliGit::default()),
+        );
+
+        let started = Instant::now();
+        let board = svc.rescan(Utc::now()).unwrap();
+        let elapsed = started.elapsed();
+
+        println!("{} Projects in {elapsed:?}", board.catalog.projects.len());
+        assert!(elapsed.as_secs_f64() < 3.0, "scan took {elapsed:?}");
     }
 }

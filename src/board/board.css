@@ -89,6 +89,8 @@
   flex-direction: column;
   gap: 10px;
   padding: 13px 10px 14px;
+  /* Cards reorder after a scan; don't let the browser scroll to follow them. */
+  overflow-anchor: none;
   scrollbar-width: thin;
   scrollbar-color: #2a3f69 transparent;
 }
@@ -154,4 +156,88 @@
 .card__desc--empty {
   font-style: italic;
   color: #8393b6;
+}
+
+.card__top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.card__top .card__name {
+  flex: 1;
+  min-width: 0;
+}
+.card__when {
+  flex: none;
+  font-size: 11.5px;
+  color: #b9c9ea;
+  white-space: nowrap;
+}
+
+/* Needs attention: uncommitted, unpushed, not pushed, detached, mid-merge, git error. */
+.card--attention,
+.column--quiet .card--attention {
+  border-color: #8a5040;
+}
+.card--attention:hover,
+.column--quiet .card--attention:hover {
+  border-color: #d9744e;
+}
+
+.git {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 20px;
+  font-size: 11px;
+  color: #94a6cb;
+}
+.git__branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.git__warn {
+  color: #ff9e76;
+  font-weight: 500;
+}
+.git__quiet {
+  padding: 1px 6px;
+  border: 1px dashed #4a5f8c;
+  border-radius: 6px;
+  color: #aebedf;
+}
+.git__clean {
+  color: #8db4a8;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--color-attention);
+  color: #210b03;
+  font-weight: 600;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.column__attention {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #ff9e76;
+  white-space: nowrap;
+}
+.column__attention-mark {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--color-attention);
+  transform: rotate(45deg);
 }
