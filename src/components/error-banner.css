@@ -1,0 +1,22 @@
+.error-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  margin: 12px 16px 0;
+  padding: 9px 14px;
+  border-radius: var(--radius-control);
+  background: #2a1a24;
+  border: 1px solid #6a3340;
+  color: #ffc9c1;
+  font-size: 12.5px;
+}
+
+.error-banner__mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--color-missing);
+  transform: rotate(45deg);
+}

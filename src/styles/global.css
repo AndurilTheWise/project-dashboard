@@ -34,3 +34,47 @@ textarea {
 .mono {
   font-family: var(--font-mono);
 }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-control);
+  border: 1px solid #2c416b;
+  background: #14213f;
+  color: #dce6fa;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--duration-fast), border-color var(--duration-fast), transform 60ms;
+}
+.btn:hover:not(:disabled) {
+  background: #1b2c52;
+  border-color: var(--color-line-strong);
+}
+.btn:active:not(:disabled) {
+  background: #101b34;
+  transform: translateY(1px);
+}
+.btn:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
+.btn__icon--spin {
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn__icon--spin {
+    animation: none;
+  }
+}
