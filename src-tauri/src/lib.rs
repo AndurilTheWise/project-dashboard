@@ -1,6 +1,8 @@
 pub mod catalog;
 pub mod commands;
 pub mod git;
+pub mod launch;
+pub mod process;
 pub mod scan;
 pub mod service;
 pub mod status;
@@ -16,6 +18,8 @@ use service::CatalogService;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Used only from Rust (Explorer); the webview gets no opener permissions.
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let paths = app.path();
             let store = CatalogStore::new(paths.app_data_dir()?);
@@ -25,12 +29,21 @@ pub fn run() {
                 roots,
                 Box::new(git::CliGit::default()),
             )));
+            app.manage(launch::Launcher {
+                spawner: Box::new(launch::SystemSpawner),
+                detect_editors: launch::editors::detect,
+                windows_terminal: launch::windows_terminal,
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_board,
             commands::rescan,
-            commands::update_project
+            commands::update_project,
+            commands::list_editors,
+            commands::open_in_editor,
+            commands::open_terminal,
+            commands::open_in_explorer
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

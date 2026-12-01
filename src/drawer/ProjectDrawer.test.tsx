@@ -20,6 +20,7 @@ function fakeBackend(initial: Board) {
   let board = initial;
   mockInvoke.mockImplementation(async (command: string, args?: unknown) => {
     if (command === "get_board" || command === "rescan") return board;
+    if (command === "list_editors") return [];
     if (command === "update_project") {
       const { id, patch } = args as { id: string; patch: Patch };
       board = {

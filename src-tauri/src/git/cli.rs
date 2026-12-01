@@ -50,7 +50,7 @@ impl CliGit {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        hide_console_window(&mut command);
+        crate::process::hide_console_window(&mut command);
         run_with_timeout(command, self.timeout)
     }
 }
@@ -117,16 +117,6 @@ fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> thread::JoinHandle<String
         String::from_utf8_lossy(&bytes).into_owned()
     })
 }
-
-#[cfg(windows)]
-fn hide_console_window(command: &mut Command) {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    command.creation_flags(CREATE_NO_WINDOW);
-}
-
-#[cfg(not(windows))]
-fn hide_console_window(_command: &mut Command) {}
 
 /// Looks for git's own markers of a stopped merge or rebase.
 fn operation_in_progress(repo: &Path) -> Option<Operation> {

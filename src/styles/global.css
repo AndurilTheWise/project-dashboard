@@ -78,3 +78,41 @@ textarea {
     animation: none;
   }
 }
+
+.btn-primary {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #071026;
+  font-weight: 600;
+}
+.btn-primary:hover:not(:disabled) {
+  background: #8aacff;
+  border-color: #8aacff;
+}
+.btn-primary:active:not(:disabled) {
+  background: #567fe6;
+  border-color: #567fe6;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #c3d2f0;
+  cursor: pointer;
+}
+.icon-btn:hover {
+  background: #2a4274;
+  color: #fff;
+}
+.icon-btn:active {
+  background: #1a2b50;
+  transform: translateY(1px);
+}

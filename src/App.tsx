@@ -1,8 +1,10 @@
 import { useCallback, useState } from "react";
+import { QuickActionsProvider, useQuickActions } from "./actions/QuickActionsContext";
 import type { ProjectHealth } from "./api/catalog";
 import { Board } from "./board/Board";
 import { useBoard } from "./board/useBoard";
 import { ErrorBanner } from "./components/ErrorBanner";
+import { Toast } from "./components/Toast";
 import { TopBar } from "./components/TopBar";
 import { ProjectDrawer } from "./drawer/ProjectDrawer";
 
@@ -21,6 +23,7 @@ export default function App() {
   const health = board?.health ?? NO_HEALTH;
   const openProject = projects.find((p) => p.id === openId);
   const now = new Date();
+  const defaultEditorId = board?.catalog.settings.defaultEditor ?? "vscode";
 
   const close = useCallback(() => {
     if (openId) focusCard(openId);
@@ -28,6 +31,7 @@ export default function App() {
   }, [openId]);
 
   return (
+    <QuickActionsProvider defaultEditorId={defaultEditorId}>
     <div className="app">
       <TopBar projectCount={projects.length} isScanning={isScanning} onRefresh={refresh} />
       {error && <ErrorBanner message={error} />}
@@ -37,10 +41,18 @@ export default function App() {
           project={openProject}
           health={health[openProject.id]}
           now={now}
+          defaultEditorId={defaultEditorId}
           onUpdate={(patch) => void updateProject(openProject.id, patch)}
           onClose={close}
         />
       )}
+      <LaunchFailureToast />
     </div>
+    </QuickActionsProvider>
   );
+}
+
+function LaunchFailureToast() {
+  const { failure, dismissFailure } = useQuickActions();
+  return failure ? <Toast message={failure} onDismiss={dismissFailure} /> : null;
 }

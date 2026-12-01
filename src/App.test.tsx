@@ -14,6 +14,7 @@ function backend(initial: Board, scanned: Board | Promise<Board> = initial) {
   mockInvoke.mockImplementation(async (command: string) => {
     if (command === "get_board") return initial;
     if (command === "rescan") return scanned;
+    if (command === "list_editors") return [];
     throw new Error(`unexpected command ${command}`);
   });
 }
@@ -180,6 +181,7 @@ describe("Refresh", () => {
 describe("Errors", () => {
   test("a Catalog that can't be read shows a message and does not scan", async () => {
     mockInvoke.mockImplementation(async (command: string) => {
+      if (command === "list_editors") return [];
       if (command === "get_board") throw "the Catalog file is not valid JSON; it was left untouched";
       return makeBoard();
     });
@@ -191,6 +193,7 @@ describe("Errors", () => {
 
   test("a failed scan keeps the board and shows the error", async () => {
     mockInvoke.mockImplementation(async (command: string) => {
+      if (command === "list_editors") return [];
       if (command === "get_board") return makeBoard([makeProject({ name: "brainscans" })]);
       throw "couldn't read or write the Catalog: access denied";
     });

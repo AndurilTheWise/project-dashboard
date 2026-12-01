@@ -293,3 +293,34 @@
   border-color: var(--color-line-dashed);
   color: #9dadcf;
 }
+
+/* Quick-action toolbar: floats over the card's top edge on hover or keyboard focus. */
+.card-actions {
+  position: absolute;
+  top: -13px;
+  right: 8px;
+  z-index: 3;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: #223763;
+  border: 1px solid #4766a6;
+  box-shadow: 0 6px 18px rgb(2 6 16 / 0.55);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-fast);
+}
+.card:hover,
+.card:focus-within {
+  z-index: 2;
+}
+.card:hover .card-actions,
+.card:focus-within .card-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.column__cards {
+  /* Room for the first card's toolbar, which sits above its top edge. */
+  padding-top: 16px;
+}

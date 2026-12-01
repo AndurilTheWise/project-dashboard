@@ -3,9 +3,12 @@
 use std::sync::Arc;
 
 use chrono::Utc;
-use tauri::State;
+use tauri::{AppHandle, State};
+use tauri_plugin_opener::OpenerExt;
 
 use crate::catalog::ProjectPatch;
+use crate::launch::actions::project_folder;
+use crate::launch::{Editor, Launcher};
 use crate::service::{Board, CatalogService};
 
 pub type SharedService = Arc<CatalogService>;
@@ -36,4 +39,51 @@ pub fn update_project(
     service
         .update_project(&id, &patch, Utc::now())
         .map_err(|e| e.to_string())
+}
+
+/// Editors found on this PC, in menu order (ids and names only; paths stay in Rust).
+#[tauri::command]
+pub fn list_editors(launcher: State<'_, Launcher>) -> Vec<Editor> {
+    launcher.editors()
+}
+
+/// Opens a Project in `editor`, or in the default editor from settings.
+#[tauri::command]
+pub fn open_in_editor(
+    service: State<'_, SharedService>,
+    launcher: State<'_, Launcher>,
+    id: String,
+    editor: Option<String>,
+) -> Result<(), String> {
+    let catalog = service.catalog(Utc::now()).map_err(|e| e.to_string())?;
+    launcher
+        .open_in_editor(&catalog, &id, editor.as_deref())
+        .map_err(|e| e.to_string())
+}
+
+/// Opens a terminal in the Project's folder.
+#[tauri::command]
+pub fn open_terminal(
+    service: State<'_, SharedService>,
+    launcher: State<'_, Launcher>,
+    id: String,
+) -> Result<(), String> {
+    let catalog = service.catalog(Utc::now()).map_err(|e| e.to_string())?;
+    launcher
+        .open_terminal(&catalog, &id)
+        .map_err(|e| e.to_string())
+}
+
+/// Opens the Project's folder in File Explorer (UTF-16 shell call via the opener plugin).
+#[tauri::command]
+pub fn open_in_explorer(
+    app: AppHandle,
+    service: State<'_, SharedService>,
+    id: String,
+) -> Result<(), String> {
+    let catalog = service.catalog(Utc::now()).map_err(|e| e.to_string())?;
+    let folder = project_folder(&catalog, &id).map_err(|e| e.to_string())?;
+    app.opener()
+        .open_path(folder.to_string_lossy(), None::<&str>)
+        .map_err(|e| format!("couldn't open Explorer: {e}"))
 }

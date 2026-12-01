@@ -1,13 +1,20 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import { QuickActionsProvider } from "../actions/QuickActionsContext";
 import type { ProjectHealth } from "../api/catalog";
 import { makeProject, repoHealth } from "../test/fixtures";
 import { ProjectCard } from "./ProjectCard";
 
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => []) }));
+
 const NOW = new Date("2026-12-01T12:00:00Z");
 
 function renderCard(health?: ProjectHealth, lastActivity: string | null = "2026-11-29T12:00:00Z") {
-  render(<ProjectCard project={makeProject({ lastActivity })} health={health} now={NOW} onOpen={() => {}} />);
+  render(
+    <QuickActionsProvider defaultEditorId="vscode">
+      <ProjectCard project={makeProject({ lastActivity })} health={health} now={NOW} onOpen={() => {}} />
+    </QuickActionsProvider>,
+  );
   return screen.getByRole("article");
 }
 
