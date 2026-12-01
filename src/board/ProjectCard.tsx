@@ -1,3 +1,4 @@
+import { CardActions } from "../actions/CardActions";
 import { type Project, type ProjectHealth, needsAttention } from "../api/catalog";
 import { GitLine } from "./GitLine";
 import { relativeTime } from "./relativeTime";
@@ -44,6 +45,7 @@ export function ProjectCard({ project, health, now, onOpen }: ProjectCardProps) 
         </div>
       )}
       <GitLine health={health} />
+      {!project.missing && <CardActions projectId={project.id} />}
     </article>
   );
 }

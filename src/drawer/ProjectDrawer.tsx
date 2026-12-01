@@ -1,5 +1,6 @@
 import "./drawer.css";
 import { type KeyboardEvent, useEffect, useId, useRef } from "react";
+import { DrawerActions } from "../actions/DrawerActions";
 import type { Project, ProjectHealth, ProjectPatch } from "../api/catalog";
 import { relativeTime } from "../board/relativeTime";
 import { STATUS_COLUMNS } from "../board/statuses";
@@ -29,12 +30,13 @@ interface ProjectDrawerProps {
   project: Project;
   health: ProjectHealth | undefined;
   now: Date;
+  defaultEditorId: string;
   onUpdate: (patch: ProjectPatch) => void;
   onClose: () => void;
 }
 
 /** Detail drawer for one Project (docs/spec.md §6.2). Edits save immediately. */
-export function ProjectDrawer({ project, health, now, onUpdate, onClose }: ProjectDrawerProps) {
+export function ProjectDrawer({ project, health, now, defaultEditorId, onUpdate, onClose }: ProjectDrawerProps) {
   const titleId = useId();
   const closeButton = useRef<HTMLButtonElement>(null);
   const statusLabel = STATUS_COLUMNS.find((c) => c.status === project.status)?.label ?? project.status;
@@ -99,6 +101,7 @@ export function ProjectDrawer({ project, health, now, onUpdate, onClose }: Proje
             <p className="drawer__path mono">{project.path}</p>
           </div>
         </div>
+        {!project.missing && <DrawerActions projectId={project.id} defaultEditorId={defaultEditorId} />}
       </aside>
     </div>
   );
