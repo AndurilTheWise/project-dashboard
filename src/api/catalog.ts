@@ -89,6 +89,8 @@ export interface ProjectPatch {
   status?: ProjectStatus;
   description?: string;
   tags?: string[];
+  /** "Keep active" on the 90-day nudge; the backend records the time. */
+  dismissSuggestion?: boolean;
 }
 
 export function updateProject(id: string, patch: ProjectPatch): Promise<Board> {

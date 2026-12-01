@@ -1,5 +1,6 @@
 //! Owner edits to one Project from the detail drawer (docs/spec.md §6.2).
 
+use chrono::{DateTime, Utc};
 use serde::Deserialize;
 
 use super::Project;
@@ -16,6 +17,9 @@ pub struct ProjectPatch {
     pub status: Option<ProjectStatus>,
     pub description: Option<String>,
     pub tags: Option<Vec<String>>,
+    /// "Keep active" on the 90-day nudge: the backend stamps the time itself.
+    #[serde(default)]
+    pub dismiss_suggestion: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -29,8 +33,15 @@ pub enum PatchError {
 }
 
 /// Returns the Project with `patch` applied. An edited description stops README updates.
-pub fn apply_patch(project: &Project, patch: &ProjectPatch) -> Result<Project, PatchError> {
+pub fn apply_patch(
+    project: &Project,
+    patch: &ProjectPatch,
+    now: DateTime<Utc>,
+) -> Result<Project, PatchError> {
     let mut next = project.clone();
+    if patch.dismiss_suggestion {
+        next.suggestion_dismissed_at = Some(now);
+    }
     if let Some(status) = patch.status {
         next.status = status;
     }
@@ -93,10 +104,47 @@ mod tests {
         }
     }
 
+    fn now() -> DateTime<Utc> {
+        "2026-12-01T12:00:00Z".parse().unwrap()
+    }
+
+    #[test]
+    fn keep_active_stamps_the_dismissal_time() {
+        let patch = ProjectPatch {
+            dismiss_suggestion: true,
+            ..Default::default()
+        };
+
+        assert_eq!(
+            apply_patch(&project(), &patch, now())
+                .unwrap()
+                .suggestion_dismissed_at,
+            Some(now())
+        );
+    }
+
+    #[test]
+    fn patches_without_the_flag_leave_the_dismissal_alone() {
+        let mut dismissed = project();
+        dismissed.suggestion_dismissed_at = Some("2026-10-01T00:00:00Z".parse().unwrap());
+
+        let p = apply_patch(&dismissed, &ProjectPatch::default(), now()).unwrap();
+
+        assert_eq!(p.suggestion_dismissed_at, dismissed.suggestion_dismissed_at);
+    }
+
+    #[test]
+    fn the_dismissal_time_cannot_be_sent_from_the_ui() {
+        let result: Result<ProjectPatch, _> =
+            serde_json::from_str(r#"{ "suggestionDismissedAt": "2099-01-01T00:00:00Z" }"#);
+
+        assert!(result.is_err());
+    }
+
     #[test]
     fn empty_patch_changes_nothing() {
         assert_eq!(
-            apply_patch(&project(), &ProjectPatch::default()).unwrap(),
+            apply_patch(&project(), &ProjectPatch::default(), now()).unwrap(),
             project()
         );
     }
@@ -109,7 +157,7 @@ mod tests {
         };
 
         assert_eq!(
-            apply_patch(&project(), &patch).unwrap().status,
+            apply_patch(&project(), &patch, now()).unwrap().status,
             ProjectStatus::Done
         );
     }
@@ -121,7 +169,7 @@ mod tests {
             ..Default::default()
         };
 
-        let p = apply_patch(&project(), &patch).unwrap();
+        let p = apply_patch(&project(), &patch, now()).unwrap();
 
         assert_eq!(p.description, "Mine");
         assert!(p.description_edited);
@@ -134,7 +182,11 @@ mod tests {
             ..Default::default()
         };
 
-        assert!(!apply_patch(&project(), &patch).unwrap().description_edited);
+        assert!(
+            !apply_patch(&project(), &patch, now())
+                .unwrap()
+                .description_edited
+        );
     }
 
     #[test]
@@ -145,7 +197,7 @@ mod tests {
         };
 
         assert_eq!(
-            apply_patch(&project(), &patch),
+            apply_patch(&project(), &patch, now()),
             Err(PatchError::DescriptionTooLong)
         );
     }

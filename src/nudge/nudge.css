@@ -1,0 +1,49 @@
+.nudge {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px 7px 10px;
+  border-radius: 8px;
+  background: #27304a;
+  border: 1px solid #56512f;
+  color: #e9d9a8;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.nudge--sm .nudge__text {
+  flex: 1 1 100%;
+}
+.nudge--md {
+  padding: 9px 10px 9px 12px;
+  font-size: 12.5px;
+}
+.nudge--md .nudge__text {
+  flex: 1;
+}
+
+.nudge__link {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #ffd775;
+  font-size: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.nudge--sm .nudge__link:first-of-type {
+  margin-left: -6px;
+}
+.nudge__link:hover {
+  background: #474026;
+}
+.nudge__link:active {
+  background: #35301f;
+}
+.nudge__link--dim {
+  color: #b9c5e0;
+  font-weight: 500;
+}

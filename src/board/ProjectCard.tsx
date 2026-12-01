@@ -1,8 +1,10 @@
 import { CardActions } from "../actions/CardActions";
 import { type Project, type ProjectHealth, needsAttention } from "../api/catalog";
 import { CardMissing } from "../missing/CardMissing";
+import { Nudge } from "../nudge/Nudge";
 import type { CardHandlers } from "./cardHandlers";
 import { GitLine } from "./GitLine";
+import { shouldNudge } from "./nudge";
 import { relativeTime } from "./relativeTime";
 
 interface ProjectCardProps {
@@ -52,6 +54,12 @@ export function ProjectCard({ project, health, now, handlers }: ProjectCardProps
         </div>
       )}
       <GitLine health={health} />
+      {shouldNudge(project, now) && (
+        <Nudge
+          onPause={() => handlers.onPatch(project.id, { status: "paused" })}
+          onKeepActive={() => handlers.onPatch(project.id, { dismissSuggestion: true })}
+        />
+      )}
       {project.missing ? (
         <CardMissing
           path={project.path}

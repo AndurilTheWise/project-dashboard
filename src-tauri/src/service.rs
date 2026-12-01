@@ -149,7 +149,7 @@ impl CatalogService {
             .iter()
             .find(|p| p.id == id)
             .ok_or(ServiceError::UnknownProject)?;
-        let updated = apply_patch(project, patch)?;
+        let updated = apply_patch(project, patch, now)?;
         let after = Catalog {
             projects: before
                 .projects
