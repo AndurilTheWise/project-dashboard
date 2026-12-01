@@ -7,6 +7,7 @@ import {
   rescan,
   updateProject as saveProject,
 } from "../api/catalog";
+import { trustFolder as trustGitFolder } from "../api/git";
 import { locateProject as saveLocation, removeProject as dropProject } from "../api/missing";
 
 export interface BoardState {
@@ -18,6 +19,8 @@ export interface BoardState {
   /** Resolves to an error message, or `null` on success. */
   locateProject: (id: string, path: string) => Promise<string | null>;
   removeProject: (id: string) => Promise<void>;
+  /** Resolves to an error message, or `null` on success. */
+  trustFolder: (id: string) => Promise<string | null>;
 }
 
 /**
@@ -93,5 +96,14 @@ export function useBoard(): BoardState {
     }
   }, []);
 
-  return { board, isScanning, error, refresh, updateProject, locateProject, removeProject };
+  const trustFolder = useCallback(async (id: string) => {
+    try {
+      setBoard(await trustGitFolder(id));
+      return null;
+    } catch (e: unknown) {
+      return errorMessage(e);
+    }
+  }, []);
+
+  return { board, isScanning, error, refresh, updateProject, locateProject, removeProject, trustFolder };
 }

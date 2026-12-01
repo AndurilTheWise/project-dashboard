@@ -83,11 +83,20 @@ fn run_with_timeout(mut command: Command, timeout: Duration) -> Result<String, G
         Ok(out)
     } else {
         let err = stderr.join().unwrap_or_default();
-        Err(GitError::Failed(err.trim().to_string()))
+        Err(classify(err.trim()))
     }
 }
 
 impl GitReader for CliGit {
+    fn trust_directory(&self, repo: &Path) -> Result<(), GitError> {
+        let value = safe_directory_value(repo);
+        self.run(
+            repo,
+            &["config", "--global", "--add", "safe.directory", &value],
+        )
+        .map(|_| ())
+    }
+
     fn read(&self, repo: &Path) -> Result<GitFacts, GitError> {
         let status =
             parse_status(&self.run(repo, &["status", "--porcelain=v2", "--branch", "-z"])?)
@@ -106,6 +115,22 @@ impl GitReader for CliGit {
             operation: operation_in_progress(repo),
         })
     }
+}
+
+/// Sorts git's stderr into the cases the board explains differently (docs/spec.md §5.5).
+fn classify(stderr: &str) -> GitError {
+    if stderr.contains("dubious ownership") {
+        GitError::DubiousOwnership(stderr.to_string())
+    } else if stderr.contains("Filename too long") {
+        GitError::PathTooLong(stderr.to_string())
+    } else {
+        GitError::Failed(stderr.to_string())
+    }
+}
+
+/// git on Windows matches `safe.directory` entries written with forward slashes.
+pub fn safe_directory_value(repo: &Path) -> String {
+    repo.to_string_lossy().replace('\\', "/")
 }
 
 fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> thread::JoinHandle<String> {
@@ -252,6 +277,27 @@ mod tests {
         let err = CliGit::default().read(tmp.path()).unwrap_err();
 
         assert!(matches!(err, GitError::Failed(msg) if msg.contains("not a git repository")));
+    }
+
+    #[test]
+    fn classifies_dubious_ownership_and_long_paths() {
+        let owner = "fatal: detected dubious ownership in repository at 'C:/x'";
+        let long = "error: unable to create file a/b/c: Filename too long";
+
+        assert!(matches!(classify(owner), GitError::DubiousOwnership(m) if m == owner));
+        assert!(matches!(classify(long), GitError::PathTooLong(_)));
+        assert!(matches!(
+            classify("fatal: bad object HEAD"),
+            GitError::Failed(_)
+        ));
+    }
+
+    #[test]
+    fn safe_directory_uses_forward_slashes() {
+        assert_eq!(
+            safe_directory_value(Path::new(r"C:\Users\o\Desktop\bilişim sistemleri")),
+            "C:/Users/o/Desktop/bilişim sistemleri"
+        );
     }
 
     #[cfg(windows)]

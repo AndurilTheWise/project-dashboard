@@ -1,28 +1,50 @@
 import type { ReactNode } from "react";
 import type { ProjectHealth, RepoHealth } from "../api/catalog";
+import { TrustFolder } from "../git/TrustFolder";
 
 interface GitDetailsProps {
   health: ProjectHealth | undefined;
+  /** "Trust this folder"; resolves to an error message, or `null` on success. */
+  onTrust: () => Promise<string | null>;
 }
 
 /** Git health rows in the drawer (docs/spec.md §6.2). */
-export function GitDetails({ health }: GitDetailsProps) {
+export function GitDetails({ health, onTrust }: GitDetailsProps) {
   return (
     <div className="drawer__field">
       <h3 className="drawer__section-title">Git health</h3>
-      <GitBody health={health} />
+      <GitBody health={health} onTrust={onTrust} />
     </div>
   );
 }
 
-function GitBody({ health }: GitDetailsProps) {
+function GitBody({ health, onTrust }: GitDetailsProps) {
   switch (health?.kind) {
     case "repo":
       return <RepoRows health={health} />;
     case "notRepo":
       return <p className="git-box git-box--plain mono">not a git repo</p>;
     case "error":
-      return <p className="git-box git-box--plain mono">git error: {health.message}</p>;
+      return (
+        <div className="git-problem">
+          <p className="git-problem__title">git error</p>
+          <p className="git-problem__message mono">{health.message}</p>
+        </div>
+      );
+    case "untrusted":
+      return <TrustFolder onTrust={onTrust} />;
+    case "pathTooLong":
+      return (
+        <div className="git-problem">
+          <p className="git-problem__title">git error: path too long</p>
+          <p className="drawer__hint">
+            Some files in this repo have paths longer than Windows allows by default. Turning on long paths for git
+            fixes it. Run this once in a terminal:
+          </p>
+          <p className="git-problem__command mono">git config --global core.longpaths true</p>
+          <p className="git-problem__message mono">{health.message}</p>
+        </div>
+      );
     case "unavailable":
       return <p className="git-box git-box--plain mono">git isn't installed</p>;
     case "missing":

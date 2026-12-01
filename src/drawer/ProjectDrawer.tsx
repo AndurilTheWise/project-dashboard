@@ -39,6 +39,7 @@ interface ProjectDrawerProps {
   autoLocate: boolean;
   onLocate: (path: string) => Promise<string | null>;
   onRemove: () => void;
+  onTrust: () => Promise<string | null>;
   onClose: () => void;
 }
 
@@ -52,6 +53,7 @@ export function ProjectDrawer({
   autoLocate,
   onLocate,
   onRemove,
+  onTrust,
   onClose,
 }: ProjectDrawerProps) {
   const titleId = useId();
@@ -124,7 +126,7 @@ export function ProjectDrawer({
           <TagEditor tags={project.tags} onChange={(tags) => onUpdate({ tags })} />
           {!project.missing && (
             <>
-              <GitDetails health={health} />
+              <GitDetails health={health} onTrust={onTrust} />
               <div className="drawer__field">
                 <h3 className="drawer__section-title">Folder</h3>
                 <p className="drawer__path mono">{project.path}</p>

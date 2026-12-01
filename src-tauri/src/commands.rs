@@ -131,3 +131,22 @@ pub fn remove_project(service: State<'_, SharedService>, id: String) -> Result<B
         .remove_project(&id, Utc::now())
         .map_err(|e| e.to_string())
 }
+
+/// "Trust this folder" for a repo git refused over ownership. The UI confirms first.
+#[tauri::command]
+pub fn trust_folder(service: State<'_, SharedService>, id: String) -> Result<Board, String> {
+    service
+        .trust_folder(&id, Utc::now())
+        .map_err(|e| e.to_string())
+}
+
+/// Where to get git for Windows. A fixed URL: the UI can't open arbitrary links.
+pub const GIT_DOWNLOAD_URL: &str = "https://git-scm.com/downloads/win";
+
+/// Opens the git download page in the default browser.
+#[tauri::command]
+pub fn open_git_download(app: AppHandle) -> Result<(), String> {
+    app.opener()
+        .open_url(GIT_DOWNLOAD_URL, None::<&str>)
+        .map_err(|e| format!("couldn't open the browser: {e}"))
+}

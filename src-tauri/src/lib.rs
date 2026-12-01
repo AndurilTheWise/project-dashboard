@@ -49,7 +49,9 @@ pub fn run() {
             commands::pick_folder,
             commands::check_folder,
             commands::locate_project,
-            commands::remove_project
+            commands::remove_project,
+            commands::trust_folder,
+            commands::open_git_download
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
