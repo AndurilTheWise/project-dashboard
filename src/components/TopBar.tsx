@@ -2,9 +2,11 @@ import "./top-bar.css";
 
 interface TopBarProps {
   projectCount: number;
+  isScanning: boolean;
+  onRefresh: () => void;
 }
 
-export function TopBar({ projectCount }: TopBarProps) {
+export function TopBar({ projectCount, isScanning, onRefresh }: TopBarProps) {
   const countLabel = `${projectCount} ${projectCount === 1 ? "Project" : "Projects"}`;
 
   return (
@@ -19,6 +21,31 @@ export function TopBar({ projectCount }: TopBarProps) {
         <h1 className="top-bar__title">Project Dashboard</h1>
         <span className="top-bar__count">{countLabel}</span>
       </div>
+      <div className="top-bar__spacer" />
+      <button
+        className="btn"
+        type="button"
+        onClick={onRefresh}
+        disabled={isScanning}
+        title="Rescan folders"
+      >
+        <svg
+          className={isScanning ? "btn__icon btn__icon--spin" : "btn__icon"}
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M20 11a8 8 0 1 0-2.3 6.3" />
+          <path d="M20 4v7h-7" />
+        </svg>
+        {isScanning ? "Scanning…" : "Refresh"}
+      </button>
     </header>
   );
 }

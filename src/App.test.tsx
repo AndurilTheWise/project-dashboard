@@ -1,36 +1,52 @@
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, test } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import App from "./App";
+import type { Catalog } from "./api/catalog";
+import { makeCatalog, makeProject } from "./test/fixtures";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+const mockInvoke = vi.mocked(invoke);
+
+/** Routes `get_catalog` and `rescan` to the given results. */
+function backend(initial: Catalog, scanned: Catalog | Promise<Catalog> = initial) {
+  mockInvoke.mockImplementation(async (command: string) => {
+    if (command === "get_catalog") return initial;
+    if (command === "rescan") return scanned;
+    throw new Error(`unexpected command ${command}`);
+  });
+}
+
+function column(label: string): HTMLElement {
+  return screen.getByRole("region", { name: label });
+}
+
+beforeEach(() => {
+  mockInvoke.mockReset();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("App shell", () => {
-  test("shows the app title in the top bar", () => {
+  test("shows the app title and the four Status columns in order", async () => {
+    backend(makeCatalog());
     render(<App />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Project Dashboard" })).toBeInTheDocument();
-  });
-
-  test("shows the four Status columns in order", () => {
-    render(<App />);
-
-    const columns = screen.getAllByRole("region");
-    expect(columns.map((c) => c.getAttribute("aria-label"))).toEqual([
+    expect(screen.getAllByRole("region").map((c) => c.getAttribute("aria-label"))).toEqual([
       "Active",
       "Paused",
       "Done",
       "Abandoned",
     ]);
+    await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith("rescan"));
   });
 
-  test("each empty column reads 'Nothing here' with a zero count", () => {
-    render(<App />);
-
-    for (const column of screen.getAllByRole("region")) {
-      expect(within(column).getByText("Nothing here")).toBeInTheDocument();
-      expect(within(column).getByText("0")).toBeInTheDocument();
-    }
-  });
-
-  test("Done and Abandoned columns are visually quieter", () => {
+  test("Done and Abandoned columns are visually quieter", async () => {
+    backend(makeCatalog());
     render(<App />);
 
     const quiet = screen
@@ -38,5 +54,116 @@ describe("App shell", () => {
       .filter((c) => c.classList.contains("column--quiet"))
       .map((c) => c.getAttribute("aria-label"));
     expect(quiet).toEqual(["Done", "Abandoned"]);
+    await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith("rescan"));
+  });
+
+  test("empty columns read 'Nothing here' with a zero count", async () => {
+    backend(makeCatalog());
+    render(<App />);
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled());
+    for (const region of screen.getAllByRole("region")) {
+      expect(within(region).getByText("Nothing here")).toBeInTheDocument();
+      expect(within(region).getByText("0")).toBeInTheDocument();
+    }
+  });
+});
+
+describe("Projects on the board", () => {
+  test("renders Catalog Projects as cards in their Status column", async () => {
+    backend(
+      makeCatalog([
+        makeProject({ id: "p_1", name: "brainscans", description: "Brain MRI Tumor Detection" }),
+        makeProject({ id: "p_2", name: "f1_project", status: "done" }),
+      ]),
+    );
+    render(<App />);
+
+    const active = column("Active");
+    expect(await within(active).findByText("brainscans")).toBeInTheDocument();
+    expect(within(active).getByText("Brain MRI Tumor Detection")).toBeInTheDocument();
+    expect(within(column("Done")).getByText("f1_project")).toBeInTheDocument();
+    expect(within(column("Done")).getByText("No description")).toBeInTheDocument();
+    expect(screen.getByText("2 Projects")).toBeInTheDocument();
+  });
+
+  test("the startup scan replaces the board with what it found", async () => {
+    backend(makeCatalog(), makeCatalog([makeProject({ name: "Grain" })]));
+    render(<App />);
+
+    expect(await within(column("Active")).findByText("Grain")).toBeInTheDocument();
+  });
+
+  test("cards are ordered by name within a column", async () => {
+    backend(
+      makeCatalog([
+        makeProject({ id: "p_1", name: "scroll" }),
+        makeProject({ id: "p_2", name: "brainscans" }),
+        makeProject({ id: "p_3", name: "Grain" }),
+      ]),
+    );
+    render(<App />);
+
+    await within(column("Active")).findByText("scroll");
+    const names = within(column("Active"))
+      .getAllByRole("article")
+      .map((card) => within(card).getByRole("heading").textContent);
+    expect(names).toEqual(["brainscans", "Grain", "scroll"]);
+  });
+});
+
+describe("Refresh", () => {
+  test("shows progress while scanning and cannot run twice", async () => {
+    let finish: (c: Catalog) => void = () => {};
+    const pending = new Promise<Catalog>((resolve) => {
+      finish = resolve;
+    });
+    backend(makeCatalog(), pending);
+    render(<App />);
+
+    const button = await screen.findByRole("button", { name: "Scanning…" });
+    expect(button).toBeDisabled();
+
+    await act(async () => finish(makeCatalog([makeProject({ name: "scroll" })])));
+
+    expect(await screen.findByRole("button", { name: "Refresh" })).toBeEnabled();
+    expect(mockInvoke.mock.calls.filter(([c]) => c === "rescan")).toHaveLength(1);
+  });
+
+  test("clicking Refresh rescans and updates the board", async () => {
+    const user = userEvent.setup();
+    backend(makeCatalog());
+    render(<App />);
+    const button = await screen.findByRole("button", { name: "Refresh" });
+    await waitFor(() => expect(button).toBeEnabled());
+
+    backend(makeCatalog(), makeCatalog([makeProject({ name: "Minspend" })]));
+    await user.click(button);
+
+    expect(await within(column("Active")).findByText("Minspend")).toBeInTheDocument();
+  });
+});
+
+describe("Errors", () => {
+  test("a Catalog that can't be read shows a message and does not scan", async () => {
+    mockInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_catalog") throw "the Catalog file is not valid JSON; it was left untouched";
+      return makeCatalog();
+    });
+    render(<App />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("the Catalog file is not valid JSON");
+    expect(mockInvoke).not.toHaveBeenCalledWith("rescan");
+  });
+
+  test("a failed scan keeps the board and shows the error", async () => {
+    mockInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_catalog") return makeCatalog([makeProject({ name: "brainscans" })]);
+      throw "couldn't read or write the Catalog: access denied";
+    });
+    render(<App />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("access denied");
+    expect(within(column("Active")).getByText("brainscans")).toBeInTheDocument();
   });
 });
