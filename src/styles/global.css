@@ -116,3 +116,22 @@ textarea {
   background: #1a2b50;
   transform: translateY(1px);
 }
+
+.btn-sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  border-radius: 7px;
+}
+.btn-danger {
+  color: #ffa69b;
+  border-color: #6a3340;
+  background: transparent;
+}
+.btn-danger:hover:not(:disabled) {
+  background: #2e1a2a;
+  border-color: #a34b55;
+}
+.btn-danger:active:not(:disabled) {
+  background: #241522;
+}

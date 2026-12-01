@@ -1,4 +1,5 @@
 import { type Project, type ProjectHealth, needsAttention } from "../api/catalog";
+import type { CardHandlers } from "./cardHandlers";
 import { ProjectCard } from "./ProjectCard";
 import type { StatusColumnDef } from "./statuses";
 
@@ -7,10 +8,10 @@ interface StatusColumnProps {
   projects: readonly Project[];
   health: Readonly<Record<string, ProjectHealth>>;
   now: Date;
-  onOpen: (id: string) => void;
+  handlers: CardHandlers;
 }
 
-export function StatusColumn({ column, projects, health, now, onOpen }: StatusColumnProps) {
+export function StatusColumn({ column, projects, health, now, handlers }: StatusColumnProps) {
   const className = ["column", `status-${column.status}`, column.isQuiet ? "column--quiet" : ""]
     .filter(Boolean)
     .join(" ");
@@ -38,7 +39,7 @@ export function StatusColumn({ column, projects, health, now, onOpen }: StatusCo
             project={project}
             health={health[project.id]}
             now={now}
-            onOpen={onOpen}
+            handlers={handlers}
           />
         ))}
       </div>

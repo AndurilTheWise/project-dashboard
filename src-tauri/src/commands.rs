@@ -1,15 +1,17 @@
 //! Tauri commands the UI calls (docs/spec.md §8). Thin wrappers over [`CatalogService`].
 
+use std::path::Path;
 use std::sync::Arc;
 
 use chrono::Utc;
 use tauri::{AppHandle, State};
+use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::catalog::ProjectPatch;
 use crate::launch::actions::project_folder;
 use crate::launch::{Editor, Launcher};
-use crate::service::{Board, CatalogService};
+use crate::service::{Board, CatalogService, FolderCheck};
 
 pub type SharedService = Arc<CatalogService>;
 
@@ -86,4 +88,46 @@ pub fn open_in_explorer(
     app.opener()
         .open_path(folder.to_string_lossy(), None::<&str>)
         .map_err(|e| format!("couldn't open Explorer: {e}"))
+}
+
+/// Native folder picker. `None` when the owner cancels.
+#[tauri::command]
+pub async fn pick_folder(app: AppHandle) -> Option<String> {
+    app.dialog()
+        .file()
+        .set_title("Choose the Project's folder")
+        .blocking_pick_folder()
+        .and_then(|picked| picked.into_path().ok())
+        .map(|path| path.to_string_lossy().into_owned())
+}
+
+/// Describes a chosen folder before the owner confirms a Locate.
+#[tauri::command]
+pub fn check_folder(
+    service: State<'_, SharedService>,
+    path: String,
+) -> Result<FolderCheck, String> {
+    service
+        .check_folder(Path::new(&path))
+        .map_err(|e| e.to_string())
+}
+
+/// Points a Missing Project at its folder's new location.
+#[tauri::command]
+pub fn locate_project(
+    service: State<'_, SharedService>,
+    id: String,
+    path: String,
+) -> Result<Board, String> {
+    service
+        .locate_project(&id, Path::new(&path), Utc::now())
+        .map_err(|e| e.to_string())
+}
+
+/// Takes a Project off the dashboard. Nothing on disk changes.
+#[tauri::command]
+pub fn remove_project(service: State<'_, SharedService>, id: String) -> Result<Board, String> {
+    service
+        .remove_project(&id, Utc::now())
+        .map_err(|e| e.to_string())
 }

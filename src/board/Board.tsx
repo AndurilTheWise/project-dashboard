@@ -1,5 +1,6 @@
 import "./board.css";
 import type { Project, ProjectHealth } from "../api/catalog";
+import type { CardHandlers } from "./cardHandlers";
 import { StatusColumn } from "./StatusColumn";
 import { type ProjectStatus, STATUS_COLUMNS } from "./statuses";
 
@@ -7,7 +8,7 @@ interface BoardProps {
   projects: readonly Project[];
   health: Readonly<Record<string, ProjectHealth>>;
   now: Date;
-  onOpen: (id: string) => void;
+  handlers: CardHandlers;
 }
 
 /** Newest Last Activity first; Projects with no known activity go last, by name. */
@@ -24,7 +25,7 @@ function inColumn(projects: readonly Project[], status: ProjectStatus): Project[
   return projects.filter((p) => p.status === status).sort(byActivity);
 }
 
-export function Board({ projects, health, now, onOpen }: BoardProps) {
+export function Board({ projects, health, now, handlers }: BoardProps) {
   return (
     <main className="board">
       <div className="board__grid">
@@ -35,7 +36,7 @@ export function Board({ projects, health, now, onOpen }: BoardProps) {
             projects={inColumn(projects, column.status)}
             health={health}
             now={now}
-            onOpen={onOpen}
+            handlers={handlers}
           />
         ))}
       </div>

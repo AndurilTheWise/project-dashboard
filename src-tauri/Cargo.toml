@@ -21,6 +21,7 @@ chrono = { version = "0.4.45", features = ["serde"] }
 uuid = { version = "1.29.3", features = ["v4"] }
 thiserror = "2.0.21"
 tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
 
 # https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

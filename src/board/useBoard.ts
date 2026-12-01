@@ -7,6 +7,7 @@ import {
   rescan,
   updateProject as saveProject,
 } from "../api/catalog";
+import { locateProject as saveLocation, removeProject as dropProject } from "../api/missing";
 
 export interface BoardState {
   board: Board | null;
@@ -14,6 +15,9 @@ export interface BoardState {
   error: string | null;
   refresh: () => void;
   updateProject: (id: string, patch: ProjectPatch) => Promise<void>;
+  /** Resolves to an error message, or `null` on success. */
+  locateProject: (id: string, path: string) => Promise<string | null>;
+  removeProject: (id: string) => Promise<void>;
 }
 
 /**
@@ -71,5 +75,23 @@ export function useBoard(): BoardState {
     }
   }, []);
 
-  return { board, isScanning, error, refresh, updateProject };
+  const locateProject = useCallback(async (id: string, path: string) => {
+    try {
+      setBoard(await saveLocation(id, path));
+      return null;
+    } catch (e: unknown) {
+      return errorMessage(e);
+    }
+  }, []);
+
+  const removeProject = useCallback(async (id: string) => {
+    try {
+      setBoard(await dropProject(id));
+      setError(null);
+    } catch (e: unknown) {
+      setError(errorMessage(e));
+    }
+  }, []);
+
+  return { board, isScanning, error, refresh, updateProject, locateProject, removeProject };
 }
