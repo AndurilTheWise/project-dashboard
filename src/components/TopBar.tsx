@@ -1,12 +1,16 @@
 import "./top-bar.css";
+import "../search/search.css";
+import { SearchBox } from "../search/SearchBox";
 
 interface TopBarProps {
   projectCount: number;
   isScanning: boolean;
   onRefresh: () => void;
+  query: string;
+  onQueryChange: (query: string) => void;
 }
 
-export function TopBar({ projectCount, isScanning, onRefresh }: TopBarProps) {
+export function TopBar({ projectCount, isScanning, onRefresh, query, onQueryChange }: TopBarProps) {
   const countLabel = `${projectCount} ${projectCount === 1 ? "Project" : "Projects"}`;
 
   return (
@@ -21,7 +25,9 @@ export function TopBar({ projectCount, isScanning, onRefresh }: TopBarProps) {
         <h1 className="top-bar__title">Project Dashboard</h1>
         <span className="top-bar__count">{countLabel}</span>
       </div>
-      <div className="top-bar__spacer" />
+      <div className="top-bar__search">
+        <SearchBox value={query} onChange={onQueryChange} />
+      </div>
       <button
         className="btn"
         type="button"
