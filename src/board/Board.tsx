@@ -7,6 +7,7 @@ interface BoardProps {
   projects: readonly Project[];
   health: Readonly<Record<string, ProjectHealth>>;
   now: Date;
+  onOpen: (id: string) => void;
 }
 
 /** Newest Last Activity first; Projects with no known activity go last, by name. */
@@ -23,7 +24,7 @@ function inColumn(projects: readonly Project[], status: ProjectStatus): Project[
   return projects.filter((p) => p.status === status).sort(byActivity);
 }
 
-export function Board({ projects, health, now }: BoardProps) {
+export function Board({ projects, health, now, onOpen }: BoardProps) {
   return (
     <main className="board">
       <div className="board__grid">
@@ -34,6 +35,7 @@ export function Board({ projects, health, now }: BoardProps) {
             projects={inColumn(projects, column.status)}
             health={health}
             now={now}
+            onOpen={onOpen}
           />
         ))}
       </div>

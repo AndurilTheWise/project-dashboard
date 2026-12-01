@@ -1,0 +1,261 @@
+.drawer-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.drawer__backdrop {
+  flex: 1;
+  border: 0;
+  padding: 0;
+  background: rgb(4 8 18 / 0.66);
+  cursor: default;
+}
+.drawer__backdrop:focus-visible {
+  outline: none;
+}
+
+.drawer {
+  width: 540px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #101c38;
+  border-left: 1px solid #2e4574;
+  box-shadow: -24px 0 60px rgb(2 6 16 / 0.5);
+  animation: drawer-in 180ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drawer {
+    animation: none;
+  }
+}
+
+.drawer__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid #203259;
+}
+.drawer__heading {
+  flex: 1;
+  min-width: 0;
+}
+.drawer__title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.drawer__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: #a9badd;
+}
+.drawer__status {
+  color: var(--st);
+  font-weight: 600;
+}
+
+.drawer__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px 22px 22px;
+  scrollbar-width: thin;
+  scrollbar-color: #2a3f69 transparent;
+}
+.drawer__field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.drawer__section-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #9db1db;
+}
+.drawer__hint {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--color-text-faint);
+}
+.drawer__path {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: var(--color-input);
+  border: 1px solid #203259;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: #c3d2f0;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #c3d2f0;
+  cursor: pointer;
+}
+.icon-btn:hover {
+  background: #2a4274;
+  color: #fff;
+}
+.icon-btn:active {
+  background: #1a2b50;
+}
+
+.field {
+  width: 100%;
+  border-radius: var(--radius-control);
+  border: 1px solid #2a3f69;
+  background: var(--color-input);
+  color: var(--color-text);
+  font-size: 13px;
+  padding: 9px 12px;
+  line-height: 1.5;
+}
+.field::placeholder {
+  color: var(--color-text-faint);
+}
+.field:hover {
+  border-color: var(--color-line-strong);
+}
+textarea.field {
+  resize: vertical;
+}
+
+/* Status picker: segmented, each option in its Status colour. */
+.status-picker {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 11px;
+  background: var(--color-input);
+  border: 1px solid #203259;
+}
+.status-picker__option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #afc0e2;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.status-picker__option:hover {
+  background: #192a4f;
+  color: #fff;
+}
+.status-picker__option:active {
+  background: #122040;
+}
+.status-picker__option[aria-checked="true"] {
+  background: #213660;
+  border-color: var(--st);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* Tags */
+.tag-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+.chip--removable {
+  height: 28px;
+  padding: 0 3px 0 10px;
+  font-size: 12px;
+}
+.chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #c3d2f0;
+  cursor: pointer;
+}
+.chip__remove:hover {
+  background: #2a4274;
+  color: #fff;
+}
+.tag-editor__input {
+  width: 170px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+/* Git health rows */
+.git-box {
+  margin: 0;
+  border-radius: 11px;
+  border: 1px solid var(--color-line-card);
+  background: #0d1730;
+  overflow: hidden;
+}
+.git-box--plain {
+  padding: 10px 12px;
+  border-style: dashed;
+  border-color: #2e4574;
+  background: transparent;
+  font-size: 12px;
+  color: #a9badd;
+}
+.git-box__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: #a9badd;
+}
+.git-box__row + .git-box__row {
+  border-top: 1px solid var(--color-line);
+}
+.git-box__row dd {
+  margin: 0;
+  color: var(--color-text);
+  text-align: right;
+}

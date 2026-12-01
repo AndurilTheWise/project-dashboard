@@ -241,3 +241,55 @@
   background: var(--color-attention);
   transform: rotate(45deg);
 }
+
+/* The name button stretches over the whole card so any click opens the drawer. */
+.card__open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.card__open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-card);
+}
+.card__open:focus-visible {
+  outline: none;
+}
+.card:has(.card__open:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.card:active {
+  transform: translateY(1px);
+}
+
+.card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: #0f1c39;
+  border: 1px solid #2a406c;
+  color: #b4c6ea;
+  font-size: 11px;
+  line-height: 1;
+}
+.column--quiet .chip {
+  background: transparent;
+  border-color: var(--color-line-dashed);
+  color: #9dadcf;
+}

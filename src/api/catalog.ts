@@ -84,6 +84,17 @@ export function rescan(): Promise<Board> {
   return invoke<Board>("rescan");
 }
 
+/** Owner edits to one Project; omitted fields stay as they are. */
+export interface ProjectPatch {
+  status?: ProjectStatus;
+  description?: string;
+  tags?: string[];
+}
+
+export function updateProject(id: string, patch: ProjectPatch): Promise<Board> {
+  return invoke<Board>("update_project", { id, patch });
+}
+
 /** Tauri commands reject with the Rust error's message string; anything else is unexpected. */
 export function errorMessage(error: unknown): string {
   if (typeof error === "string") return error;

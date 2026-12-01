@@ -10,7 +10,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 
-use crate::catalog::{Catalog, CatalogStore, ScanRoot, StoreError};
+use crate::catalog::patch::apply_patch;
+use crate::catalog::{Catalog, CatalogStore, PatchError, ProjectPatch, ScanRoot, StoreError};
 use crate::git::GitReader;
 use crate::scan;
 use crate::scan::health::{ProjectHealth, derive_all};
@@ -21,6 +22,10 @@ pub enum ServiceError {
     Store(#[from] StoreError),
     #[error("a scan is already running")]
     ScanInProgress,
+    #[error("that Project is no longer in the Catalog")]
+    UnknownProject,
+    #[error(transparent)]
+    Patch(#[from] PatchError),
 }
 
 /// What the board renders: the stored Catalog plus derived health, keyed by Project id.
@@ -39,6 +44,8 @@ pub struct CatalogService {
     cached: Mutex<Option<Catalog>>,
     health: Mutex<HashMap<String, ProjectHealth>>,
     scanning: AtomicBool,
+    /// Serialises Catalog writers (scans and owner edits) so neither overwrites the other.
+    writing: Mutex<()>,
 }
 
 impl CatalogService {
@@ -55,6 +62,7 @@ impl CatalogService {
             cached: Mutex::new(None),
             health: Mutex::new(HashMap::new()),
             scanning: AtomicBool::new(false),
+            writing: Mutex::new(()),
         }
     }
 
@@ -91,6 +99,7 @@ impl CatalogService {
             return Err(ServiceError::ScanInProgress);
         }
         let _guard = ResetOnDrop(&self.scanning);
+        let _writing = self.writing.lock().unwrap_or_else(|e| e.into_inner());
 
         let before = self.catalog(now)?;
         let known_ids: HashSet<String> = before.projects.iter().map(|p| p.id.clone()).collect();
@@ -109,6 +118,42 @@ impl CatalogService {
             catalog: after,
             health,
         })
+    }
+
+    /// Applies an owner edit to one Project and saves. Waits for a running scan to finish first.
+    pub fn update_project(
+        &self,
+        id: &str,
+        patch: &ProjectPatch,
+        now: DateTime<Utc>,
+    ) -> Result<Board, ServiceError> {
+        let _writing = self.writing.lock().unwrap_or_else(|e| e.into_inner());
+        let before = self.catalog(now)?;
+        let project = before
+            .projects
+            .iter()
+            .find(|p| p.id == id)
+            .ok_or(ServiceError::UnknownProject)?;
+        let updated = apply_patch(project, patch)?;
+        let after = Catalog {
+            projects: before
+                .projects
+                .iter()
+                .map(|p| {
+                    if p.id == id {
+                        updated.clone()
+                    } else {
+                        p.clone()
+                    }
+                })
+                .collect(),
+            ..before.clone()
+        };
+        if after != before {
+            self.store.save(&after, now.date_naive())?;
+            *self.cached.lock().unwrap_or_else(|e| e.into_inner()) = Some(after);
+        }
+        self.board(now)
     }
 
     fn fresh_catalog(&self, now: DateTime<Utc>) -> Catalog {
@@ -267,6 +312,75 @@ mod tests {
                 .projects
                 .iter()
                 .all(|p| p.status == crate::status::ProjectStatus::Paused)
+        );
+    }
+
+    #[test]
+    fn update_project_saves_the_edit() {
+        let f = fixture();
+        let svc = service(&f);
+        let id = svc.rescan(now()).unwrap().catalog.projects[0].id.clone();
+        let patch = ProjectPatch {
+            status: Some(crate::status::ProjectStatus::Done),
+            tags: Some(vec!["ml".into()]),
+            ..Default::default()
+        };
+
+        let board = svc.update_project(&id, &patch, now()).unwrap();
+
+        let edited = board.catalog.projects.iter().find(|p| p.id == id).unwrap();
+        assert_eq!(edited.status, crate::status::ProjectStatus::Done);
+        assert_eq!(edited.tags, vec!["ml".to_string()]);
+        assert_eq!(board.health.len(), 2, "health survives an edit");
+        let reloaded = service(&f).catalog(now()).unwrap();
+        assert_eq!(reloaded, board.catalog);
+    }
+
+    #[test]
+    fn an_edit_survives_the_next_scan() {
+        let f = fixture();
+        let svc = service(&f);
+        let id = svc.rescan(now()).unwrap().catalog.projects[0].id.clone();
+        let patch = ProjectPatch {
+            description: Some("Mine".into()),
+            ..Default::default()
+        };
+        svc.update_project(&id, &patch, now()).unwrap();
+
+        let board = svc.rescan(now()).unwrap();
+
+        let p = board.catalog.projects.iter().find(|p| p.id == id).unwrap();
+        assert_eq!(p.description, "Mine");
+    }
+
+    #[test]
+    fn update_of_an_unknown_project_is_refused() {
+        let f = fixture();
+        let svc = service(&f);
+
+        let result = svc.update_project("p_nope", &ProjectPatch::default(), now());
+
+        assert!(matches!(result, Err(ServiceError::UnknownProject)));
+    }
+
+    #[test]
+    fn invalid_edits_are_refused_without_saving() {
+        let f = fixture();
+        let svc = service(&f);
+        let id = svc.rescan(now()).unwrap().catalog.projects[0].id.clone();
+        let before = fs::read_to_string(f.data.join("catalog.json")).unwrap();
+        let patch = ProjectPatch {
+            tags: Some(vec!["x".repeat(500)]),
+            ..Default::default()
+        };
+
+        assert!(matches!(
+            svc.update_project(&id, &patch, now()),
+            Err(ServiceError::Patch(_))
+        ));
+        assert_eq!(
+            fs::read_to_string(f.data.join("catalog.json")).unwrap(),
+            before
         );
     }
 

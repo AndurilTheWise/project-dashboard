@@ -1,11 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Board, errorMessage, getBoard, rescan } from "../api/catalog";
+import {
+  type Board,
+  type ProjectPatch,
+  errorMessage,
+  getBoard,
+  rescan,
+  updateProject as saveProject,
+} from "../api/catalog";
 
 export interface BoardState {
   board: Board | null;
   isScanning: boolean;
   error: string | null;
   refresh: () => void;
+  updateProject: (id: string, patch: ProjectPatch) => Promise<void>;
 }
 
 /**
@@ -54,5 +62,14 @@ export function useBoard(): BoardState {
     void runScan();
   }, [runScan]);
 
-  return { board, isScanning, error, refresh };
+  const updateProject = useCallback(async (id: string, patch: ProjectPatch) => {
+    try {
+      setBoard(await saveProject(id, patch));
+      setError(null);
+    } catch (e: unknown) {
+      setError(errorMessage(e));
+    }
+  }, []);
+
+  return { board, isScanning, error, refresh, updateProject };
 }
