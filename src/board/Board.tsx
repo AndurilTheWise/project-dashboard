@@ -1,21 +1,29 @@
 import "./board.css";
-import type { Project } from "../api/catalog";
+import type { Project, ProjectHealth } from "../api/catalog";
 import { StatusColumn } from "./StatusColumn";
 import { type ProjectStatus, STATUS_COLUMNS } from "./statuses";
 
 interface BoardProps {
   projects: readonly Project[];
+  health: Readonly<Record<string, ProjectHealth>>;
+  now: Date;
 }
 
-const byName = (a: Project, b: Project): number =>
-  a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+/** Newest Last Activity first; Projects with no known activity go last, by name. */
+function byActivity(a: Project, b: Project): number {
+  if (a.lastActivity !== b.lastActivity) {
+    if (a.lastActivity === null) return 1;
+    if (b.lastActivity === null) return -1;
+    return Date.parse(b.lastActivity) - Date.parse(a.lastActivity);
+  }
+  return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+}
 
-/** Projects of one Status, ordered by name (Last Activity ordering arrives with git health, #15). */
 function inColumn(projects: readonly Project[], status: ProjectStatus): Project[] {
-  return projects.filter((p) => p.status === status).sort(byName);
+  return projects.filter((p) => p.status === status).sort(byActivity);
 }
 
-export function Board({ projects }: BoardProps) {
+export function Board({ projects, health, now }: BoardProps) {
   return (
     <main className="board">
       <div className="board__grid">
@@ -24,6 +32,8 @@ export function Board({ projects }: BoardProps) {
             key={column.status}
             column={column}
             projects={inColumn(projects, column.status)}
+            health={health}
+            now={now}
           />
         ))}
       </div>

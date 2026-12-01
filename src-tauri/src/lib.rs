@@ -1,5 +1,6 @@
 pub mod catalog;
 pub mod commands;
+pub mod git;
 pub mod scan;
 pub mod service;
 pub mod status;
@@ -19,11 +20,15 @@ pub fn run() {
             let paths = app.path();
             let store = CatalogStore::new(paths.app_data_dir()?);
             let roots = built_in_scan_roots(paths.desktop_dir().ok(), paths.document_dir().ok());
-            app.manage(Arc::new(CatalogService::new(store, roots)));
+            app.manage(Arc::new(CatalogService::new(
+                store,
+                roots,
+                Box::new(git::CliGit::default()),
+            )));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            commands::get_catalog,
+            commands::get_board,
             commands::rescan
         ])
         .run(tauri::generate_context!())

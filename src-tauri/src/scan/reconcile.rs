@@ -66,13 +66,14 @@ fn new_discovered(repo: &FoundRepo, now: DateTime<Utc>) -> Project {
         name,
         origin: Origin::Discovered,
         scan_root_id: Some(repo.scan_root_id.clone()),
-        // Ticket #15 replaces this with "Active if touched within 90 days, else Paused".
+        // Replaced by `initial_status` once Last Activity is known (see scan::apply_derived).
         status: ProjectStatus::Active,
         tags: Vec::new(),
         description_edited: false,
         suggestion_dismissed_at: None,
         missing: false,
         missing_since: None,
+        last_activity: None,
         added_at: now,
     }
 }
