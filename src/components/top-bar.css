@@ -29,6 +29,9 @@
   white-space: nowrap;
 }
 
-.top-bar__spacer {
+.top-bar__search {
   flex: 1;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
 }

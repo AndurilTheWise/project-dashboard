@@ -8,6 +8,8 @@ import { ErrorBanner } from "./components/ErrorBanner";
 import { Toast } from "./components/Toast";
 import { TopBar } from "./components/TopBar";
 import { ProjectDrawer } from "./drawer/ProjectDrawer";
+import { NoResults } from "./search/NoResults";
+import { matchesQuery } from "./search/matches";
 
 const NO_HEALTH: Readonly<Record<string, ProjectHealth>> = {};
 
@@ -21,7 +23,10 @@ export default function App() {
   const { board, isScanning, error, refresh, updateProject, locateProject, removeProject } = useBoard();
   const [openId, setOpenId] = useState<string | null>(null);
   const [autoLocate, setAutoLocate] = useState(false);
+  const [query, setQuery] = useState("");
   const projects = board?.catalog.projects ?? [];
+  const visible = useMemo(() => projects.filter((p) => matchesQuery(p, query)), [projects, query]);
+  const hasNoMatches = query.trim() !== "" && visible.length === 0;
   const health = board?.health ?? NO_HEALTH;
   const openProject = projects.find((p) => p.id === openId);
   const now = new Date();
@@ -51,9 +56,19 @@ export default function App() {
   return (
     <QuickActionsProvider defaultEditorId={defaultEditorId}>
     <div className="app">
-      <TopBar projectCount={projects.length} isScanning={isScanning} onRefresh={refresh} />
+      <TopBar
+          projectCount={projects.length}
+          isScanning={isScanning}
+          onRefresh={refresh}
+          query={query}
+          onQueryChange={setQuery}
+        />
       {error && <ErrorBanner message={error} />}
-      <Board projects={projects} health={health} now={now} handlers={handlers} />
+      {hasNoMatches ? (
+          <NoResults query={query} onClear={() => setQuery("")} />
+        ) : (
+          <Board projects={visible} health={health} now={now} handlers={handlers} />
+        )}
       {openProject && (
         <ProjectDrawer
           project={openProject}
