@@ -1,5 +1,4 @@
-import "./drawer.css";
-import { type KeyboardEvent, useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { DrawerActions } from "../actions/DrawerActions";
 import type { Project, ProjectHealth, ProjectPatch } from "../api/catalog";
 import { relativeTime } from "../board/relativeTime";
@@ -8,26 +7,10 @@ import { MissingPanel } from "../missing/MissingPanel";
 import { Nudge } from "../nudge/Nudge";
 import { STATUS_COLUMNS } from "../board/statuses";
 import { DescriptionField } from "./DescriptionField";
+import { DrawerCloseButton, DrawerShell } from "./DrawerShell";
 import { GitDetails } from "./GitDetails";
 import { StatusPicker } from "./StatusPicker";
 import { TagEditor } from "./TagEditor";
-
-const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
-
-/** Keeps Tab and Shift+Tab cycling inside the drawer. */
-function trapTab(e: KeyboardEvent<HTMLElement>): void {
-  const focusable = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE));
-  if (focusable.length === 0) return;
-  const first = focusable[0];
-  const last = focusable[focusable.length - 1];
-  if (e.shiftKey && document.activeElement === first) {
-    e.preventDefault();
-    last.focus();
-  } else if (!e.shiftKey && document.activeElement === last) {
-    e.preventDefault();
-    first.focus();
-  }
-}
 
 interface ProjectDrawerProps {
   project: Project;
@@ -65,22 +48,12 @@ export function ProjectDrawer({
   }, []);
 
   return (
-    <div className="drawer-layer">
-      <button type="button" className="drawer__backdrop" aria-label="Close project details" onClick={onClose} />
-      <aside
-        className={`drawer status-${project.status}`}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.stopPropagation();
-            onClose();
-          } else if (e.key === "Tab") {
-            trapTab(e);
-          }
-        }}
-      >
+    <DrawerShell
+      labelledBy={titleId}
+      backdropLabel="Close project details"
+      className={`status-${project.status}`}
+      onClose={onClose}
+    >
         <header className="drawer__head">
           <div className="drawer__heading">
             <h2 id={titleId} className="drawer__title">
@@ -96,11 +69,7 @@ export function ProjectDrawer({
               )}
             </div>
           </div>
-          <button ref={closeButton} type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <path d="M6 6l12 12M18 6 6 18" />
-            </svg>
-          </button>
+          <DrawerCloseButton buttonRef={closeButton} onClose={onClose} />
         </header>
 
         <div className="drawer__body">
@@ -135,7 +104,6 @@ export function ProjectDrawer({
           )}
         </div>
         {!project.missing && <DrawerActions projectId={project.id} defaultEditorId={defaultEditorId} />}
-      </aside>
-    </div>
+    </DrawerShell>
   );
 }

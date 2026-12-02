@@ -71,6 +71,7 @@ fn new_discovered(repo: &FoundRepo, now: DateTime<Utc>) -> Project {
         tags: Vec::new(),
         description_edited: false,
         suggestion_dismissed_at: None,
+        status_edited: false,
         missing: false,
         missing_since: None,
         last_activity: None,

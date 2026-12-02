@@ -6,6 +6,7 @@
 
 pub mod actions;
 pub mod editors;
+pub mod terminal;
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -47,18 +48,37 @@ pub fn editor_spec(editor: &Editor, folder: &Path) -> LaunchSpec {
     }
 }
 
-/// A new tab in the last Windows Terminal window, starting in `folder`; PowerShell if `wt` is absent.
+/// Which shell "Open terminal here" starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shell<'a> {
+    /// Windows Terminal's default profile.
+    Default,
+    /// A Windows Terminal profile, by name.
+    Profile(&'a str),
+    /// Git for Windows' bash, for when Terminal has no Git Bash profile.
+    GitBash(&'a Path),
+}
+
+/// Arguments that start Git Bash as an interactive login shell.
+const BASH_ARGS: [&str; 2] = ["--login", "-i"];
+
+/// A new tab in the last Windows Terminal window, starting in `folder`; PowerShell (or Git Bash)
+/// in a new console if `wt` is absent.
 ///
 /// The folder is passed only as the working directory (`-d .`), so characters wt treats
 /// specially (like `;`) in folder names never reach its command line.
-pub fn terminal_spec(wt: Option<&Path>, profile: Option<&str>, folder: &Path) -> LaunchSpec {
-    match wt {
-        Some(wt) => {
+pub fn terminal_spec(wt: Option<&Path>, shell: Shell<'_>, folder: &Path) -> LaunchSpec {
+    match (wt, shell) {
+        (Some(wt), _) => {
             let mut args: Vec<String> = ["-w", "0", "new-tab"].map(String::from).to_vec();
-            if let Some(profile) = profile {
+            if let Shell::Profile(profile) = shell {
                 args.extend(["-p".to_string(), profile.to_string()]);
             }
             args.extend(["-d".to_string(), ".".to_string()]);
+            if let Shell::GitBash(bash) = shell {
+                args.push(bash.to_string_lossy().into_owned());
+                args.extend(BASH_ARGS.map(String::from));
+            }
             LaunchSpec {
                 program: wt.to_path_buf(),
                 args,
@@ -66,7 +86,13 @@ pub fn terminal_spec(wt: Option<&Path>, profile: Option<&str>, folder: &Path) ->
                 window: Window::Hidden,
             }
         }
-        None => LaunchSpec {
+        (None, Shell::GitBash(bash)) => LaunchSpec {
+            program: bash.to_path_buf(),
+            args: BASH_ARGS.map(String::from).to_vec(),
+            cwd: folder.to_path_buf(),
+            window: Window::NewConsole,
+        },
+        (None, _) => LaunchSpec {
             program: PathBuf::from("powershell.exe"),
             args: vec!["-NoExit".into()],
             cwd: folder.to_path_buf(),
@@ -147,7 +173,7 @@ mod tests {
     fn terminal_opens_a_tab_in_the_folder_without_putting_the_path_on_wts_command_line() {
         let folder = Path::new(r"C:\odd;name's folder");
 
-        let spec = terminal_spec(Some(Path::new(r"C:\wt.exe")), None, folder);
+        let spec = terminal_spec(Some(Path::new(r"C:\wt.exe")), Shell::Default, folder);
 
         assert_eq!(spec.args, vec!["-w", "0", "new-tab", "-d", "."]);
         assert_eq!(spec.cwd, folder);
@@ -158,7 +184,7 @@ mod tests {
     fn terminal_uses_the_chosen_profile() {
         let spec = terminal_spec(
             Some(Path::new(r"C:\wt.exe")),
-            Some("Git Bash"),
+            Shell::Profile("Git Bash"),
             Path::new(r"C:\p"),
         );
 
@@ -170,11 +196,48 @@ mod tests {
 
     #[test]
     fn without_windows_terminal_falls_back_to_powershell_in_a_new_console() {
-        let spec = terminal_spec(None, Some("Git Bash"), Path::new(r"C:\p"));
+        let spec = terminal_spec(None, Shell::Profile("Git Bash"), Path::new(r"C:\p"));
 
         assert_eq!(spec.program, PathBuf::from("powershell.exe"));
         assert_eq!(spec.args, vec!["-NoExit"]);
         assert_eq!(spec.cwd, PathBuf::from(r"C:\p"));
+        assert_eq!(spec.window, Window::NewConsole);
+    }
+
+    #[test]
+    fn git_bash_without_a_profile_runs_bash_in_a_terminal_tab() {
+        let bash = Path::new(r"C:\Program Files\Git\bin\bash.exe");
+
+        let spec = terminal_spec(
+            Some(Path::new(r"C:\wt.exe")),
+            Shell::GitBash(bash),
+            Path::new(r"C:\p"),
+        );
+
+        assert_eq!(
+            spec.args,
+            vec![
+                "-w",
+                "0",
+                "new-tab",
+                "-d",
+                ".",
+                r"C:\Program Files\Git\bin\bash.exe",
+                "--login",
+                "-i"
+            ]
+        );
+        assert_eq!(spec.cwd, PathBuf::from(r"C:\p"));
+    }
+
+    #[test]
+    fn git_bash_without_windows_terminal_gets_its_own_console() {
+        let bash = Path::new(r"C:\Git\bin\bash.exe");
+
+        let spec = terminal_spec(None, Shell::GitBash(bash), Path::new(r"C:\p"));
+
+        assert_eq!(spec.program, bash);
+        assert_eq!(spec.args, vec!["--login", "-i"]);
         assert_eq!(spec.window, Window::NewConsole);
     }
 }

@@ -35,6 +35,8 @@ pub fn run() {
                 spawner: Box::new(launch::SystemSpawner),
                 detect_editors: launch::editors::detect,
                 windows_terminal: launch::windows_terminal,
+                terminal_profiles: launch::terminal::terminal_profiles,
+                git_bash: launch::terminal::git_bash,
             });
             Ok(())
         })
@@ -50,6 +52,11 @@ pub fn run() {
             commands::check_folder,
             commands::locate_project,
             commands::add_folder,
+            commands::add_scan_root,
+            commands::remove_scan_root,
+            commands::update_settings,
+            commands::terminal_options,
+            commands::open_catalog_folder,
             commands::remove_project,
             commands::trust_folder,
             commands::open_git_download

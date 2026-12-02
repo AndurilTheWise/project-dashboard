@@ -29,6 +29,11 @@
   white-space: nowrap;
 }
 
+.top-bar__settings {
+  width: 36px;
+  padding: 0;
+}
+
 .top-bar__search {
   flex: 1;
   display: flex;

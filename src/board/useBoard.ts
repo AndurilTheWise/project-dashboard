@@ -9,6 +9,7 @@ import {
 } from "../api/catalog";
 import { addFolder as saveFolder } from "../api/folders";
 import { trustFolder as trustGitFolder } from "../api/git";
+import { type SettingsPatch, addScanRoot as saveRoot, removeScanRoot as dropRoot, updateSettings as saveSettings } from "../api/settings";
 import { locateProject as saveLocation, pickFolder, removeProject as dropProject } from "../api/missing";
 
 export interface BoardState {
@@ -24,6 +25,20 @@ export interface BoardState {
   trustFolder: (id: string) => Promise<string | null>;
   /** "+ Add folder": opens the folder picker and adds the choice. Resolves to the Project id to focus, or `null`. */
   addFolder: () => Promise<string | null>;
+  /** Settings actions; each resolves to an error message, or `null` on success. */
+  addScanRoot: (path: string) => Promise<string | null>;
+  removeScanRoot: (id: string) => Promise<string | null>;
+  updateSettings: (patch: SettingsPatch) => Promise<string | null>;
+}
+
+/** Runs a command that returns the board; resolves to its error message, or `null`. */
+async function applyBoard(command: Promise<Board>, setBoard: (b: Board) => void): Promise<string | null> {
+  try {
+    setBoard(await command);
+    return null;
+  } catch (e: unknown) {
+    return errorMessage(e);
+  }
 }
 
 /**
@@ -122,5 +137,22 @@ export function useBoard(): BoardState {
     }
   }, []);
 
-  return { board, isScanning, error, refresh, updateProject, locateProject, removeProject, trustFolder, addFolder };
+  const addScanRoot = useCallback((path: string) => applyBoard(saveRoot(path), setBoard), []);
+  const removeScanRoot = useCallback((id: string) => applyBoard(dropRoot(id), setBoard), []);
+  const updateSettings = useCallback((patch: SettingsPatch) => applyBoard(saveSettings(patch), setBoard), []);
+
+  return {
+    board,
+    isScanning,
+    error,
+    refresh,
+    updateProject,
+    locateProject,
+    removeProject,
+    trustFolder,
+    addFolder,
+    addScanRoot,
+    removeScanRoot,
+    updateSettings,
+  };
 }

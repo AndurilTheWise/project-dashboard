@@ -217,6 +217,7 @@ mod tests {
             description: String::new(),
             description_edited: false,
             suggestion_dismissed_at: None,
+            status_edited: false,
             missing: false,
             missing_since: None,
             last_activity: None,

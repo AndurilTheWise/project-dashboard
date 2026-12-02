@@ -22,6 +22,7 @@ uuid = { version = "1.29.3", features = ["v4"] }
 thiserror = "2.0.21"
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
+json5 = "1.3.8"
 
 # https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

@@ -13,6 +13,7 @@ import { TopBar } from "./components/TopBar";
 import { ProjectDrawer } from "./drawer/ProjectDrawer";
 import { GitMissingBanner } from "./git/GitMissingBanner";
 import { NoResults } from "./search/NoResults";
+import { SettingsDrawer } from "./settings/SettingsDrawer";
 import { matchesQuery } from "./search/matches";
 
 const NO_HEALTH: Readonly<Record<string, ProjectHealth>> = {};
@@ -24,8 +25,21 @@ function focusCard(id: string): void {
 }
 
 export default function App() {
-  const { board, isScanning, error, refresh, updateProject, locateProject, removeProject, trustFolder, addFolder } =
-    useBoard();
+  const {
+    board,
+    isScanning,
+    error,
+    refresh,
+    updateProject,
+    locateProject,
+    removeProject,
+    trustFolder,
+    addFolder,
+    addScanRoot,
+    removeScanRoot,
+    updateSettings,
+  } = useBoard();
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [autoLocate, setAutoLocate] = useState(false);
@@ -82,6 +96,7 @@ export default function App() {
           query={query}
           onQueryChange={setQuery}
           onAddFolder={() => void onAddFolder()}
+          onOpenSettings={() => setIsSettingsOpen(true)}
         />
         {error && <ErrorBanner message={error} />}
         {isGitMissing && <GitMissingBanner />}
@@ -102,6 +117,18 @@ export default function App() {
             onRemove={() => void removeProject(openProject.id)}
             onTrust={() => trustFolder(openProject.id)}
             onClose={close}
+          />
+        )}
+        {isSettingsOpen && board && (
+          <SettingsDrawer
+            catalog={board.catalog}
+            onAddScanRoot={addScanRoot}
+            onRemoveScanRoot={removeScanRoot}
+            onUpdateSettings={updateSettings}
+            onClose={() => {
+              setIsSettingsOpen(false);
+              document.querySelector<HTMLButtonElement>("[data-settings-button]")?.focus();
+            }}
           />
         )}
         <LaunchFailureToast />

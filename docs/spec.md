@@ -150,9 +150,9 @@ Clicking a card opens a 540 px drawer from the right over a dimmed board. Escape
 
 ### 6.4 Settings (not yet designed: build it in the board's visual language)
 A drawer opened from the top-bar settings button:
-- **Scan Roots:** a list with Add (folder picker) and Remove. Removing a root removes its discovered Projects that the owner hasn't edited (Status still the default, no Tags, no description edits); edited ones become `manual`.
+- **Scan Roots:** a list with Add (folder picker) and Remove. Removing a root removes its discovered Projects that the owner hasn't edited (Status still the default, no Tags, no description edits, no "Keep active"); edited ones become `manual`. "Status still the default" means the owner never changed it (`statusEdited`), and Done or Abandoned always count as edited.
 - **Default editor:** chosen from the detected editors.
-- **Terminal profile:** "Windows Terminal default", or a profile name read from Windows Terminal's settings.
+- **Terminal profile:** "Windows Terminal default", or a profile name read from Windows Terminal's settings and fragments. **Git Bash** is offered whenever Git for Windows is installed, even if Terminal has no such profile; it then opens Git's `bash.exe --login -i` in a Terminal tab (owner decision on #23).
 - **Open Catalog folder:** opens `%APPDATA%\<identifier>` in Explorer.
 
 ### 6.5 Remove

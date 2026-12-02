@@ -42,8 +42,11 @@ pub fn apply_patch(
     if patch.dismiss_suggestion {
         next.suggestion_dismissed_at = Some(now);
     }
-    if let Some(status) = patch.status {
+    if let Some(status) = patch.status
+        && status != project.status
+    {
         next.status = status;
+        next.status_edited = true;
     }
     if let Some(description) = &patch.description {
         let description = description.trim();
@@ -97,6 +100,7 @@ mod tests {
             description: "From README".into(),
             description_edited: false,
             suggestion_dismissed_at: None,
+            status_edited: false,
             missing: false,
             missing_since: None,
             last_activity: None,
@@ -156,9 +160,23 @@ mod tests {
             ..Default::default()
         };
 
-        assert_eq!(
-            apply_patch(&project(), &patch, now()).unwrap().status,
-            ProjectStatus::Done
+        let next = apply_patch(&project(), &patch, now()).unwrap();
+
+        assert_eq!(next.status, ProjectStatus::Done);
+        assert!(next.status_edited, "remembered as an owner edit");
+    }
+
+    #[test]
+    fn resending_the_same_status_is_not_an_edit() {
+        let patch = ProjectPatch {
+            status: Some(project().status),
+            ..Default::default()
+        };
+
+        assert!(
+            !apply_patch(&project(), &patch, now())
+                .unwrap()
+                .status_edited
         );
     }
 

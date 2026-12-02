@@ -9,9 +9,18 @@ interface TopBarProps {
   query: string;
   onQueryChange: (query: string) => void;
   onAddFolder: () => void;
+  onOpenSettings: () => void;
 }
 
-export function TopBar({ projectCount, isScanning, onRefresh, query, onQueryChange, onAddFolder }: TopBarProps) {
+export function TopBar({
+  projectCount,
+  isScanning,
+  onRefresh,
+  query,
+  onQueryChange,
+  onAddFolder,
+  onOpenSettings,
+}: TopBarProps) {
   const countLabel = `${projectCount} ${projectCount === 1 ? "Project" : "Projects"}`;
 
   return (
@@ -55,6 +64,30 @@ export function TopBar({ projectCount, isScanning, onRefresh, query, onQueryChan
       </button>
       <button className="btn btn-primary" type="button" onClick={onAddFolder} title="Add a folder to the dashboard">
         + Add folder
+      </button>
+      <button
+        className="btn top-bar__settings"
+        type="button"
+        onClick={onOpenSettings}
+        aria-label="Settings"
+        title="Settings"
+        data-settings-button
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+          <circle cx="16" cy="7" r="2" />
+          <circle cx="10" cy="17" r="2" />
+        </svg>
       </button>
     </header>
   );

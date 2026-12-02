@@ -1,0 +1,152 @@
+/* Settings drawer (docs/spec.md §6.4): no mock-up, built from the board's tokens and drawer.css. */
+
+.settings__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--color-line-quiet);
+}
+.settings__section:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.settings__problem {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid #6a3340;
+  background: #2a1624;
+  color: #ffc2b9;
+  font-size: 12.5px;
+}
+
+/* Scan Roots: one row per folder, path in mono, Remove at the end. */
+.scan-roots {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--radius-control);
+  border: 1px solid #203259;
+  background: var(--color-input);
+  overflow: hidden;
+}
+.scan-roots[aria-busy="true"] {
+  opacity: 0.7;
+}
+.scan-root {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 8px 10px 8px 12px;
+}
+.scan-root + .scan-root {
+  border-top: 1px solid var(--color-line-quiet);
+}
+.scan-root:hover {
+  background: #0f1a33;
+}
+.scan-root__icon {
+  flex: none;
+  color: var(--color-primary);
+}
+.scan-root__path {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  color: #c3d2f0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scan-root__chip {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--color-line-dashed);
+  font-size: 10.5px;
+  color: var(--color-text-faint);
+}
+.scan-root__remove {
+  flex: none;
+}
+.scan-root__remove .confirm-remove {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.scan-root__remove .confirm-remove__question {
+  font-size: 11.5px;
+  color: #ffc2b9;
+  white-space: nowrap;
+}
+.scan-roots__empty {
+  padding: 14px 12px;
+  font-size: 12px;
+  color: var(--color-text-faint);
+}
+
+/* Default editor: a row of selectable pills. */
+.choice-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.choice {
+  position: relative;
+  cursor: pointer;
+}
+.choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.choice__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--radius-control);
+  border: 1px solid #2c416b;
+  background: #14213f;
+  font-size: 13px;
+  color: #c3d2f0;
+  transition: background var(--duration-fast), border-color var(--duration-fast), color var(--duration-fast);
+}
+.choice__label::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid #43619a;
+  transition: background var(--duration-fast), border-color var(--duration-fast);
+}
+.choice:hover .choice__label {
+  border-color: var(--color-line-strong);
+  background: #1b2c52;
+}
+.choice input:checked + .choice__label {
+  border-color: var(--color-primary);
+  background: #1a2c57;
+  color: var(--color-text-strong);
+}
+.choice input:checked + .choice__label::before {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+.choice input:focus-visible + .choice__label {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.settings__select {
+  max-width: 340px;
+  cursor: pointer;
+}
+.settings__select:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
