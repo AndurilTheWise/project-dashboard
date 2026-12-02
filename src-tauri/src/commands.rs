@@ -8,7 +8,8 @@ use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
-use crate::catalog::ProjectPatch;
+use crate::catalog::{ProjectPatch, SettingsPatch};
+use crate::launch::actions::TerminalOptions;
 use crate::launch::actions::project_folder;
 use crate::launch::{Editor, Launcher};
 use crate::service::{AddedFolder, Board, CatalogService, FolderCheck};
@@ -152,6 +153,71 @@ pub fn trust_folder(service: State<'_, SharedService>, id: String) -> Result<Boa
     service
         .trust_folder(&id, Utc::now())
         .map_err(|e| e.to_string())
+}
+
+/// Settings: adds a Scan Root and scans it (on a background thread).
+#[tauri::command]
+pub async fn add_scan_root(
+    service: State<'_, SharedService>,
+    path: String,
+) -> Result<Board, String> {
+    let service = Arc::clone(service.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        service.add_scan_root(Path::new(&path), Utc::now())
+    })
+    .await
+    .map_err(|e| format!("adding the Scan Root stopped unexpectedly: {e}"))?
+    .map_err(|e| e.to_string())
+}
+
+/// Settings: removes a Scan Root, keeping edited Projects as hand-added, then rescans.
+#[tauri::command]
+pub async fn remove_scan_root(
+    service: State<'_, SharedService>,
+    id: String,
+) -> Result<Board, String> {
+    let service = Arc::clone(service.inner());
+    tauri::async_runtime::spawn_blocking(move || service.remove_scan_root(&id, Utc::now()))
+        .await
+        .map_err(|e| format!("removing the Scan Root stopped unexpectedly: {e}"))?
+        .map_err(|e| e.to_string())
+}
+
+/// Settings: saves the default editor and Terminal profile. The editor must be one detected on this PC.
+#[tauri::command]
+pub fn update_settings(
+    service: State<'_, SharedService>,
+    launcher: State<'_, Launcher>,
+    patch: SettingsPatch,
+) -> Result<Board, String> {
+    if let Some(id) = &patch.default_editor
+        && !launcher.editors().iter().any(|e| &e.id == id)
+    {
+        return Err("that editor wasn't found on this PC".to_string());
+    }
+    service
+        .update_settings(&patch, Utc::now())
+        .map_err(|e| e.to_string())
+}
+
+/// Settings: the Terminal profiles "Open terminal here" can use.
+#[tauri::command]
+pub fn terminal_options(launcher: State<'_, Launcher>) -> TerminalOptions {
+    launcher.terminal_options()
+}
+
+/// Settings: opens the folder holding the Catalog in File Explorer.
+#[tauri::command]
+pub fn open_catalog_folder(
+    app: AppHandle,
+    service: State<'_, SharedService>,
+) -> Result<(), String> {
+    let folder = service.catalog_folder();
+    std::fs::create_dir_all(&folder)
+        .map_err(|e| format!("couldn't create the Catalog folder: {e}"))?;
+    app.opener()
+        .open_path(folder.to_string_lossy(), None::<&str>)
+        .map_err(|e| format!("couldn't open Explorer: {e}"))
 }
 
 /// Where to get git for Windows. A fixed URL: the UI can't open arbitrary links.

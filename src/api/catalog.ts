@@ -36,6 +36,8 @@ export interface Project {
   description: string;
   descriptionEdited: boolean;
   suggestionDismissedAt: string | null;
+  /** The owner changed the Status at least once. */
+  statusEdited: boolean;
   missing: boolean;
   missingSince: string | null;
   /** Last known Last Activity (ISO 8601), cached between scans. */

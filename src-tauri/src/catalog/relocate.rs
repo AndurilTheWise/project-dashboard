@@ -107,6 +107,7 @@ mod tests {
             description: "Personal site".into(),
             description_edited: true,
             suggestion_dismissed_at: None,
+            status_edited: false,
             missing: true,
             missing_since: Some("2026-11-01T00:00:00Z".parse().unwrap()),
             last_activity: None,

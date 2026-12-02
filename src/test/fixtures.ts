@@ -12,6 +12,7 @@ export function makeProject(overrides: Partial<Project> = {}): Project {
     description: "",
     descriptionEdited: false,
     suggestionDismissedAt: null,
+    statusEdited: false,
     missing: false,
     missingSince: null,
     lastActivity: null,

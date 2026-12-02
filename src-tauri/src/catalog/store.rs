@@ -42,6 +42,11 @@ impl CatalogStore {
         Self { dir: dir.into() }
     }
 
+    /// The folder holding `catalog.json` and its backups.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     pub fn catalog_path(&self) -> PathBuf {
         self.dir.join(CATALOG_FILE)
     }

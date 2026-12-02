@@ -96,6 +96,9 @@ pub struct Project {
     pub description_edited: bool,
     #[serde(default)]
     pub suggestion_dismissed_at: Option<DateTime<Utc>>,
+    /// The owner changed the Status at least once (so removing a Scan Root keeps the Project).
+    #[serde(default)]
+    pub status_edited: bool,
     #[serde(default)]
     pub missing: bool,
     #[serde(default)]
@@ -140,6 +143,7 @@ mod tests {
             description: "Brain MRI Tumor Detection".into(),
             description_edited: false,
             suggestion_dismissed_at: None,
+            status_edited: false,
             missing: false,
             missing_since: None,
             last_activity: None,

@@ -2,7 +2,10 @@
 
 use std::path::PathBuf;
 
-use super::{Editor, LaunchSpec, Spawner, editor_spec, terminal_spec};
+use serde::Serialize;
+
+use super::terminal::{GIT_BASH, profile_choices};
+use super::{Editor, LaunchSpec, Shell, Spawner, editor_spec, terminal_spec};
 use crate::catalog::Catalog;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -22,6 +25,17 @@ pub struct Launcher {
     pub spawner: Box<dyn Spawner>,
     pub detect_editors: fn() -> Vec<Editor>,
     pub windows_terminal: fn() -> Option<PathBuf>,
+    pub terminal_profiles: fn() -> Vec<String>,
+    pub git_bash: fn() -> Option<PathBuf>,
+}
+
+/// What the Settings drawer offers for "Open terminal here".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalOptions {
+    pub has_windows_terminal: bool,
+    /// Terminal profile names, plus Git Bash when Git is installed.
+    pub profiles: Vec<String>,
 }
 
 impl Launcher {
@@ -46,16 +60,31 @@ impl Launcher {
         self.run(&editor_spec(&editor, &folder))
     }
 
-    /// Opens a terminal in the Project folder with the profile from settings.
+    pub fn terminal_options(&self) -> TerminalOptions {
+        TerminalOptions {
+            has_windows_terminal: (self.windows_terminal)().is_some(),
+            profiles: profile_choices((self.terminal_profiles)(), (self.git_bash)().is_some()),
+        }
+    }
+
+    /// Opens a terminal in the Project folder with the profile from settings. "Git Bash"
+    /// runs Git's bash directly when Terminal has no profile by that name.
     pub fn open_terminal(&self, catalog: &Catalog, project_id: &str) -> Result<(), LaunchError> {
         let folder = project_folder(catalog, project_id)?;
         let wt = (self.windows_terminal)();
-        let spec = terminal_spec(
-            wt.as_deref(),
-            catalog.settings.terminal_profile.as_deref(),
-            &folder,
-        );
-        self.run(&spec)
+        let profile = catalog.settings.terminal_profile.as_deref();
+        let bash = match profile {
+            Some(GIT_BASH) if !(self.terminal_profiles)().iter().any(|p| p == GIT_BASH) => {
+                (self.git_bash)()
+            }
+            _ => None,
+        };
+        let shell = match (&bash, profile) {
+            (Some(bash), _) => Shell::GitBash(bash),
+            (None, Some(profile)) => Shell::Profile(profile),
+            (None, None) => Shell::Default,
+        };
+        self.run(&terminal_spec(wt.as_deref(), shell, &folder))
     }
 
     fn run(&self, spec: &LaunchSpec) -> Result<(), LaunchError> {
@@ -154,6 +183,8 @@ mod tests {
             spawner,
             detect_editors,
             windows_terminal: with_wt,
+            terminal_profiles: || vec!["Windows PowerShell".into(), "Git Bash".into()],
+            git_bash: || None,
         }
     }
 
@@ -170,6 +201,7 @@ mod tests {
             description: String::new(),
             description_edited: false,
             suggestion_dismissed_at: None,
+            status_edited: false,
             missing,
             missing_since: None,
             last_activity: None,
@@ -254,6 +286,42 @@ mod tests {
         let spec = &rec.0.lock().unwrap()[0];
         assert!(spec.args.windows(2).any(|w| w == ["-p", "Git Bash"]));
         assert_eq!(spec.window, Window::Hidden);
+    }
+
+    #[test]
+    fn git_bash_without_a_terminal_profile_runs_the_installed_bash() {
+        let tmp = tempfile::tempdir().unwrap();
+        let rec = Recorder::default();
+        let mut catalog = catalog_with(tmp.path(), false);
+        catalog.settings.terminal_profile = Some("Git Bash".into());
+        let l = Launcher {
+            terminal_profiles: || vec!["Windows PowerShell".into()],
+            git_bash: || Some(PathBuf::from(r"C:\Git\bin\bash.exe")),
+            ..launcher(Box::new(rec.clone()), two_editors)
+        };
+
+        l.open_terminal(&catalog, "p_1").unwrap();
+
+        let spec = &rec.0.lock().unwrap()[0];
+        assert!(!spec.args.iter().any(|a| a == "-p"));
+        assert!(spec.args.iter().any(|a| a == r"C:\Git\bin\bash.exe"));
+    }
+
+    #[test]
+    fn terminal_options_list_profiles_and_add_git_bash_when_installed() {
+        let l = Launcher {
+            terminal_profiles: || vec!["Windows PowerShell".into()],
+            git_bash: || Some(PathBuf::from(r"C:\Git\bin\bash.exe")),
+            ..launcher(Box::new(Recorder::default()), two_editors)
+        };
+
+        assert_eq!(
+            l.terminal_options(),
+            TerminalOptions {
+                has_windows_terminal: true,
+                profiles: vec!["Windows PowerShell".into(), "Git Bash".into()],
+            }
+        );
     }
 
     #[test]

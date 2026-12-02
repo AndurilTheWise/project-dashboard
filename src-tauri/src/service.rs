@@ -13,9 +13,11 @@ use serde::Serialize;
 use crate::catalog::add::add_folder;
 use crate::catalog::patch::apply_patch;
 use crate::catalog::relocate::{relocate, remove};
+use crate::catalog::roots::{add_root, remove_root};
+use crate::catalog::settings::apply_settings;
 use crate::catalog::{
-    AddError, Catalog, CatalogStore, PatchError, Project, ProjectPatch, RelocateError, ScanRoot,
-    StoreError,
+    AddError, Catalog, CatalogStore, PatchError, Project, ProjectPatch, RelocateError, RootError,
+    ScanRoot, SettingsError, SettingsPatch, StoreError,
 };
 use crate::git::GitReader;
 use crate::scan;
@@ -36,6 +38,10 @@ pub enum ServiceError {
     Relocate(#[from] RelocateError),
     #[error(transparent)]
     Add(#[from] AddError),
+    #[error(transparent)]
+    Root(#[from] RootError),
+    #[error(transparent)]
+    Settings(#[from] SettingsError),
     #[error("the Project's folder can't be found")]
     ProjectMissing,
     #[error("git couldn't do that: {0}")]
@@ -290,6 +296,70 @@ impl CatalogService {
             .unwrap_or_else(|e| e.into_inner())
             .remove(id);
         self.board(now)
+    }
+
+    /// Adds a Scan Root from Settings, then scans so its repos appear.
+    pub fn add_scan_root(&self, path: &Path, now: DateTime<Utc>) -> Result<Board, ServiceError> {
+        {
+            let _writing = self.writing.lock().unwrap_or_else(|e| e.into_inner());
+            let after = add_root(&self.catalog(now)?, path, now)?;
+            self.commit(after, now)?;
+        }
+        self.rescan_or_board(now)
+    }
+
+    /// Removes a Scan Root: its untouched discovered Projects leave, edited ones stay as
+    /// hand-added. Then scans, so repos another root still reaches come back.
+    pub fn remove_scan_root(&self, id: &str, now: DateTime<Utc>) -> Result<Board, ServiceError> {
+        {
+            let _writing = self.writing.lock().unwrap_or_else(|e| e.into_inner());
+            let after = remove_root(&self.catalog(now)?, id)?;
+            let kept: HashSet<&str> = after.projects.iter().map(|p| p.id.as_str()).collect();
+            self.health
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .retain(|id, _| kept.contains(id.as_str()));
+            self.commit(after, now)?;
+        }
+        self.rescan_or_board(now)
+    }
+
+    /// Saves the default editor and Terminal profile chosen in Settings.
+    pub fn update_settings(
+        &self,
+        patch: &SettingsPatch,
+        now: DateTime<Utc>,
+    ) -> Result<Board, ServiceError> {
+        let _writing = self.writing.lock().unwrap_or_else(|e| e.into_inner());
+        let before = self.catalog(now)?;
+        let after = Catalog {
+            settings: apply_settings(&before.settings, patch)?,
+            ..before.clone()
+        };
+        if after != before {
+            self.commit(after, now)?;
+        }
+        self.board(now)
+    }
+
+    /// The folder holding `catalog.json` (`%APPDATA%\<identifier>`), for "Open Catalog folder".
+    pub fn catalog_folder(&self) -> PathBuf {
+        self.store.dir().to_path_buf()
+    }
+
+    /// Saves `catalog` and makes it the cached one.
+    fn commit(&self, catalog: Catalog, now: DateTime<Utc>) -> Result<(), ServiceError> {
+        self.store.save(&catalog, now.date_naive())?;
+        *self.cached.lock().unwrap_or_else(|e| e.into_inner()) = Some(catalog);
+        Ok(())
+    }
+
+    /// A scan, or (when one is already running and will pick up the change) the current board.
+    fn rescan_or_board(&self, now: DateTime<Utc>) -> Result<Board, ServiceError> {
+        match self.rescan(now) {
+            Err(ServiceError::ScanInProgress) => self.board(now),
+            result => result,
+        }
     }
 
     /// Describes a folder for the Locate flow: does it exist, is it a repo, which branch.
@@ -747,6 +817,147 @@ mod tests {
         let result = svc.add_folder(&f.desktop.join("nope"), now());
 
         assert!(matches!(result, Err(ServiceError::Add(_))));
+    }
+
+    /// A folder outside the built-in Desktop root holding two repos.
+    fn second_root(f: &Fixture) -> PathBuf {
+        let root = f.desktop.parent().unwrap().join("GitHub");
+        fs::create_dir_all(root.join("leetcode/.git")).unwrap();
+        fs::create_dir_all(root.join("scroll/.git")).unwrap();
+        root
+    }
+
+    fn names(board: &Board) -> Vec<String> {
+        let mut names: Vec<String> = board
+            .catalog
+            .projects
+            .iter()
+            .map(|p| p.name.clone())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn adding_a_scan_root_discovers_its_repos() {
+        let f = fixture();
+        let svc = service(&f);
+        svc.rescan(now()).unwrap();
+
+        let board = svc.add_scan_root(&second_root(&f), now()).unwrap();
+
+        assert_eq!(board.catalog.scan_roots.len(), 2);
+        assert_eq!(
+            names(&board),
+            vec!["Grain", "brainscans", "leetcode", "scroll"]
+        );
+        assert_eq!(board.health.len(), 4, "the new repos were read too");
+        assert_eq!(service(&f).catalog(now()).unwrap(), board.catalog, "saved");
+    }
+
+    #[test]
+    fn adding_the_same_scan_root_twice_is_refused() {
+        let f = fixture();
+        let svc = service(&f);
+
+        let result = svc.add_scan_root(&f.desktop, now());
+
+        assert!(matches!(result, Err(ServiceError::Root(_))));
+    }
+
+    #[test]
+    fn removing_a_scan_root_keeps_only_edited_projects_as_hand_added() {
+        let f = fixture();
+        let svc = service(&f);
+        let board = svc.add_scan_root(&second_root(&f), now()).unwrap();
+        let root_id = board.catalog.scan_roots[1].id.clone();
+        let leetcode = board
+            .catalog
+            .projects
+            .iter()
+            .find(|p| p.name == "leetcode")
+            .unwrap();
+        let tags = ProjectPatch {
+            tags: Some(vec!["dsa".into()]),
+            ..Default::default()
+        };
+        svc.update_project(&leetcode.id, &tags, now()).unwrap();
+
+        let after = svc.remove_scan_root(&root_id, now()).unwrap();
+
+        assert_eq!(names(&after), vec!["Grain", "brainscans", "leetcode"]);
+        let kept = after
+            .catalog
+            .projects
+            .iter()
+            .find(|p| p.name == "leetcode")
+            .unwrap();
+        assert_eq!(kept.origin, crate::catalog::Origin::Manual);
+        assert_eq!(kept.tags, vec!["dsa".to_string()]);
+        assert_eq!(after.catalog.scan_roots.len(), 1);
+        assert!(
+            after.health.contains_key(&kept.id),
+            "a kept Project still has health"
+        );
+        assert_eq!(after.health.len(), 3, "dropped Projects lose theirs");
+
+        let rescanned = svc.rescan(now()).unwrap();
+        assert_eq!(
+            names(&rescanned),
+            vec!["Grain", "brainscans", "leetcode"],
+            "scroll stays gone"
+        );
+    }
+
+    #[test]
+    fn removing_an_unknown_scan_root_is_refused() {
+        let f = fixture();
+
+        assert!(matches!(
+            service(&f).remove_scan_root("sr_nope", now()),
+            Err(ServiceError::Root(_))
+        ));
+    }
+
+    #[test]
+    fn settings_changes_are_saved_and_survive_a_restart() {
+        let f = fixture();
+        let svc = service(&f);
+        let patch = crate::catalog::SettingsPatch {
+            default_editor: Some("cursor".into()),
+            terminal_profile: Some("Git Bash".into()),
+        };
+
+        let board = svc.update_settings(&patch, now()).unwrap();
+
+        assert_eq!(board.catalog.settings.default_editor, "cursor");
+        let reloaded = service(&f).catalog(now()).unwrap();
+        assert_eq!(reloaded.settings.default_editor, "cursor");
+        assert_eq!(
+            reloaded.settings.terminal_profile.as_deref(),
+            Some("Git Bash")
+        );
+    }
+
+    #[test]
+    fn invalid_settings_are_refused() {
+        let f = fixture();
+        let patch = crate::catalog::SettingsPatch {
+            default_editor: Some("".into()),
+            ..Default::default()
+        };
+
+        assert!(matches!(
+            service(&f).update_settings(&patch, now()),
+            Err(ServiceError::Settings(_))
+        ));
+    }
+
+    #[test]
+    fn the_catalog_folder_is_the_stores_folder() {
+        let f = fixture();
+
+        assert_eq!(service(&f).catalog_folder(), f.data);
     }
 
     /// Refuses every repo as "dubious ownership" until `trust_directory` is called.
