@@ -30,20 +30,32 @@ npm run test:rust   # Rust tests (cargo test)
 npm run typecheck   # TypeScript
 ```
 
-## Build
+## Build the installer
 
 ```sh
-npm run tauri build                      # release build + installers in src-tauri/target/release/bundle
-npm run tauri build -- --debug --no-bundle  # quick debug .exe only, in src-tauri/target/debug
+npm run package
 ```
 
-Packaging details (per-user NSIS installer) are tracked in the "Package as a Windows installer" ticket.
+This makes a release build and the installer:
+`src-tauri/target/release/bundle/nsis/Project Dashboard_<version>_x64-setup.exe` (about 2–3 MB).
+The first run downloads Tauri's NSIS tools. A release build takes a few minutes.
+
+For a quick debug `.exe` with no installer: `npm run tauri build -- --debug --no-bundle` (in `src-tauri/target/debug`).
+
+## Install, update, uninstall
+
+- **Install:** run the `-setup.exe`. It installs **for your user only**: no admin prompt, into `%LOCALAPPDATA%\Project Dashboard`, with a Start menu entry and a desktop shortcut. It doesn't start with Windows.
+- **SmartScreen warning:** the installer isn't code-signed, so on first run Windows may say "Windows protected your PC". Click **More info** → **Run anyway**. That's expected for a personal build.
+- **Update:** there is no auto-updater. Build a new installer (bump `version` in `src-tauri/tauri.conf.json` and `package.json` if you like) and run it over the installed app. Close the app first.
+- **Your data:** the Catalog lives in `%APPDATA%\com.projectdashboard.app` (`catalog.json` plus daily backups). Reinstalling or uninstalling never touches it. Settings → **Open Catalog folder** opens it. Don't change `identifier` in `tauri.conf.json`: the folder is named after it.
+- **Uninstall:** Windows Settings → Apps → Installed apps → Project Dashboard → Uninstall. The Catalog folder stays. Delete it by hand if you want a clean slate.
+- **Icon:** the source is `app-icon.png` (1024×1024). After changing it, run `npx tauri icon app-icon.png` and delete the generated `android/` and `ios/` folders.
 
 ## Layout
 
 ```text
 src/                 React UI
-  board/             Status board (columns, later cards)
+  board/             Status board (columns, cards)
   components/        Shared UI (top bar, …)
   styles/            Design tokens and global styles
 src-tauri/           Rust backend
