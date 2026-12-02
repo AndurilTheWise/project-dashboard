@@ -1,6 +1,7 @@
 //! Scanning: discovering repos under Scan Roots, folding them into the Catalog,
 //! and deriving git health and Last Activity.
 
+pub mod activity;
 pub mod discover;
 pub mod health;
 pub mod readme;

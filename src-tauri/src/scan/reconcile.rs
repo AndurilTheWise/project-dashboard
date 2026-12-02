@@ -78,7 +78,7 @@ fn new_discovered(repo: &FoundRepo, now: DateTime<Utc>) -> Project {
     }
 }
 
-fn folder_name(path: &Path) -> String {
+pub(crate) fn folder_name(path: &Path) -> String {
     path.file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.to_string_lossy().into_owned())

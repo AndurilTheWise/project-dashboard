@@ -8,9 +8,10 @@ interface TopBarProps {
   onRefresh: () => void;
   query: string;
   onQueryChange: (query: string) => void;
+  onAddFolder: () => void;
 }
 
-export function TopBar({ projectCount, isScanning, onRefresh, query, onQueryChange }: TopBarProps) {
+export function TopBar({ projectCount, isScanning, onRefresh, query, onQueryChange, onAddFolder }: TopBarProps) {
   const countLabel = `${projectCount} ${projectCount === 1 ? "Project" : "Projects"}`;
 
   return (
@@ -51,6 +52,9 @@ export function TopBar({ projectCount, isScanning, onRefresh, query, onQueryChan
           <path d="M20 4v7h-7" />
         </svg>
         {isScanning ? "Scanning…" : "Refresh"}
+      </button>
+      <button className="btn btn-primary" type="button" onClick={onAddFolder} title="Add a folder to the dashboard">
+        + Add folder
       </button>
     </header>
   );

@@ -11,7 +11,7 @@ use tauri_plugin_opener::OpenerExt;
 use crate::catalog::ProjectPatch;
 use crate::launch::actions::project_folder;
 use crate::launch::{Editor, Launcher};
-use crate::service::{Board, CatalogService, FolderCheck};
+use crate::service::{AddedFolder, Board, CatalogService, FolderCheck};
 
 pub type SharedService = Arc<CatalogService>;
 
@@ -121,6 +121,20 @@ pub fn locate_project(
 ) -> Result<Board, String> {
     service
         .locate_project(&id, Path::new(&path), Utc::now())
+        .map_err(|e| e.to_string())
+}
+
+/// "+ Add folder": adds the chosen folder as a hand-added Project, or finds the one already there.
+/// Walks the folder's files for Last Activity, so it runs on a background thread.
+#[tauri::command]
+pub async fn add_folder(
+    service: State<'_, SharedService>,
+    path: String,
+) -> Result<AddedFolder, String> {
+    let service = Arc::clone(service.inner());
+    tauri::async_runtime::spawn_blocking(move || service.add_folder(Path::new(&path), Utc::now()))
+        .await
+        .map_err(|e| format!("adding the folder stopped unexpectedly: {e}"))?
         .map_err(|e| e.to_string())
 }
 

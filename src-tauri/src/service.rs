@@ -10,10 +10,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 
+use crate::catalog::add::add_folder;
 use crate::catalog::patch::apply_patch;
 use crate::catalog::relocate::{relocate, remove};
 use crate::catalog::{
-    Catalog, CatalogStore, PatchError, Project, ProjectPatch, RelocateError, ScanRoot, StoreError,
+    AddError, Catalog, CatalogStore, PatchError, Project, ProjectPatch, RelocateError, ScanRoot,
+    StoreError,
 };
 use crate::git::GitReader;
 use crate::scan;
@@ -32,6 +34,8 @@ pub enum ServiceError {
     Patch(#[from] PatchError),
     #[error(transparent)]
     Relocate(#[from] RelocateError),
+    #[error(transparent)]
+    Add(#[from] AddError),
     #[error("the Project's folder can't be found")]
     ProjectMissing,
     #[error("git couldn't do that: {0}")]
@@ -54,6 +58,14 @@ pub struct FolderCheck {
 pub struct Board {
     pub catalog: Catalog,
     pub health: HashMap<String, ProjectHealth>,
+}
+
+/// The board after "+ Add folder", and which Project's card to focus.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddedFolder {
+    pub board: Board,
+    pub project_id: String,
 }
 
 pub struct CatalogService {
@@ -184,7 +196,7 @@ impl CatalogService {
     ) -> Result<Board, ServiceError> {
         let _writing = self.writing.lock().unwrap_or_else(|e| e.into_inner());
         let moved = relocate(&self.catalog(now)?, id, new_path)?;
-        self.rederive_and_save(moved, id, now)
+        self.rederive_and_save(moved, id, false, now)
     }
 
     /// "Trust this folder": adds the Project's folder to git's global `safe.directory`
@@ -203,14 +215,28 @@ impl CatalogService {
         self.git
             .trust_directory(&project.path)
             .map_err(ServiceError::Git)?;
-        self.rederive_and_save(catalog.clone(), id, now)
+        self.rederive_and_save(catalog.clone(), id, false, now)
+    }
+
+    /// "+ Add folder": adds a hand-added Project (or finds the one already there),
+    /// reads its health and Last Activity, and saves.
+    pub fn add_folder(&self, path: &Path, now: DateTime<Utc>) -> Result<AddedFolder, ServiceError> {
+        let _writing = self.writing.lock().unwrap_or_else(|e| e.into_inner());
+        let added = add_folder(&self.catalog(now)?, path, now)?;
+        let board = self.rederive_and_save(added.catalog, &added.project_id, added.is_new, now)?;
+        Ok(AddedFolder {
+            board,
+            project_id: added.project_id,
+        })
     }
 
     /// Re-reads git for one Project in `catalog`, caches its Last Activity and health, and saves.
+    /// A brand-new Project (`is_new`) also gets its starting Status from that Last Activity.
     fn rederive_and_save(
         &self,
         catalog: Catalog,
         id: &str,
+        is_new: bool,
         now: DateTime<Utc>,
     ) -> Result<Board, ServiceError> {
         let project = catalog
@@ -219,8 +245,15 @@ impl CatalogService {
             .find(|p| p.id == id)
             .ok_or(ServiceError::UnknownProject)?;
         let derived = derive(project, self.git.as_ref());
+        let last_activity = derived.last_activity.or(project.last_activity);
+        let status = if is_new {
+            scan::initial_status(last_activity, now)
+        } else {
+            project.status
+        };
         let refreshed = Project {
-            last_activity: derived.last_activity.or(project.last_activity),
+            last_activity,
+            status,
             ..project.clone()
         };
         let after = Catalog {
@@ -589,6 +622,133 @@ mod tests {
         assert!(svc.check_folder(&f.desktop.join("nope")).is_err());
     }
 
+    /// A plain (non-git) folder outside every Scan Root, holding one file written `days_ago` days ago.
+    fn plain_folder(f: &Fixture, name: &str, days_ago: u64) -> PathBuf {
+        let dir = f.desktop.parent().unwrap().join("Elsewhere").join(name);
+        fs::create_dir_all(&dir).unwrap();
+        let file = fs::File::create(dir.join("notes.md")).unwrap();
+        file.set_modified(
+            std::time::SystemTime::now() - std::time::Duration::from_secs(days_ago * 24 * 3600),
+        )
+        .unwrap();
+        dir
+    }
+
+    fn project_in<'a>(board: &'a Board, id: &str) -> &'a Project {
+        board.catalog.projects.iter().find(|p| p.id == id).unwrap()
+    }
+
+    #[test]
+    fn adding_a_plain_folder_shows_it_as_not_a_repo_with_file_activity() {
+        let f = fixture();
+        let svc = service(&f);
+        svc.rescan(now()).unwrap();
+        let dir = plain_folder(&f, "bilişim sistemleri analizi ve tasarımı", 2);
+
+        let added = svc.add_folder(&dir, now()).unwrap();
+
+        let p = project_in(&added.board, &added.project_id);
+        assert_eq!(p.name, "bilişim sistemleri analizi ve tasarımı");
+        assert_eq!(p.origin, crate::catalog::Origin::Manual);
+        assert!(
+            p.last_activity.is_some(),
+            "Last Activity from the newest file"
+        );
+        assert_eq!(
+            added.board.health[&added.project_id],
+            ProjectHealth::NotRepo
+        );
+        assert_eq!(added.board.catalog.projects.len(), 3);
+        assert_eq!(
+            service(&f).catalog(now()).unwrap(),
+            added.board.catalog,
+            "saved"
+        );
+    }
+
+    #[test]
+    fn a_long_untouched_folder_starts_paused() {
+        let f = fixture();
+        let svc = service(&f);
+        let dir = plain_folder(&f, "Data Engineering", 400);
+
+        let added = svc.add_folder(&dir, Utc::now()).unwrap();
+
+        assert_eq!(
+            project_in(&added.board, &added.project_id).status,
+            crate::status::ProjectStatus::Paused
+        );
+    }
+
+    #[test]
+    fn adding_a_folder_already_on_the_board_returns_that_project() {
+        let f = fixture();
+        let svc = service(&f);
+        let board = svc.rescan(now()).unwrap();
+        let grain = board
+            .catalog
+            .projects
+            .iter()
+            .find(|p| p.name == "Grain")
+            .unwrap();
+
+        let added = svc.add_folder(&f.desktop.join("Grain"), now()).unwrap();
+
+        assert_eq!(added.project_id, grain.id);
+        assert_eq!(added.board.catalog.projects.len(), 2, "no duplicate");
+        assert_eq!(added.board.health.len(), 2, "other health is kept");
+    }
+
+    #[test]
+    fn a_hand_added_folder_that_becomes_a_repo_shows_git_health_after_refresh() {
+        let f = fixture();
+        let svc = service(&f);
+        let dir = plain_folder(&f, "notebook", 1);
+        let id = svc.add_folder(&dir, now()).unwrap().project_id;
+
+        fs::create_dir_all(dir.join(".git")).unwrap();
+        let board = svc.rescan(now()).unwrap();
+
+        assert!(matches!(board.health[&id], ProjectHealth::Repo(_)));
+        assert_eq!(
+            project_in(&board, &id).origin,
+            crate::catalog::Origin::Manual
+        );
+    }
+
+    #[test]
+    fn adding_a_removed_folder_brings_it_back_and_un_ignores_it() {
+        let f = fixture();
+        let svc = service(&f);
+        let board = svc.rescan(now()).unwrap();
+        let grain = board
+            .catalog
+            .projects
+            .iter()
+            .find(|p| p.name == "Grain")
+            .unwrap();
+        svc.remove_project(&grain.id, now()).unwrap();
+
+        let added = svc.add_folder(&f.desktop.join("Grain"), now()).unwrap();
+
+        assert!(added.board.catalog.ignored_paths.is_empty());
+        assert_eq!(added.board.catalog.projects.len(), 2);
+        assert!(matches!(
+            added.board.health[&added.project_id],
+            ProjectHealth::Repo(_)
+        ));
+    }
+
+    #[test]
+    fn adding_something_that_is_not_a_folder_is_refused() {
+        let f = fixture();
+        let svc = service(&f);
+
+        let result = svc.add_folder(&f.desktop.join("nope"), now());
+
+        assert!(matches!(result, Err(ServiceError::Add(_))));
+    }
+
     /// Refuses every repo as "dubious ownership" until `trust_directory` is called.
     struct DistrustfulGit {
         trusted: std::sync::Mutex<Vec<PathBuf>>,
@@ -734,5 +894,40 @@ mod benchmark {
 
         println!("{} Projects in {elapsed:?}", board.catalog.projects.len());
         assert!(elapsed.as_secs_f64() < 3.0, "scan took {elapsed:?}");
+    }
+
+    /// Adds the owner's two non-git folders to a throwaway Catalog (the real one is untouched).
+    /// Run with `cargo test --release -- --ignored real_add --nocapture`.
+    #[test]
+    #[ignore = "reads the real Desktop; run by hand"]
+    fn real_add_folders() {
+        let desktop =
+            PathBuf::from(std::env::var("USERPROFILE").expect("USERPROFILE")).join("Desktop");
+        let tmp = tempfile::tempdir().unwrap();
+        let svc = CatalogService::new(
+            CatalogStore::new(tmp.path()),
+            vec![],
+            Box::new(CliGit::default()),
+        );
+
+        for name in ["bilişim sistemleri analizi ve tasarımı", "Data Engineering"] {
+            let started = Instant::now();
+            let added = svc.add_folder(&desktop.join(name), Utc::now()).unwrap();
+            let elapsed = started.elapsed();
+            let p = added
+                .board
+                .catalog
+                .projects
+                .iter()
+                .find(|p| p.id == added.project_id)
+                .unwrap();
+            println!(
+                "{} | {:?} | status {:?} | last activity {:?} | {:?} | {elapsed:?}",
+                p.name, added.board.health[&p.id], p.status, p.last_activity, p.description
+            );
+            let again = svc.add_folder(&desktop.join(name), Utc::now()).unwrap();
+            assert_eq!(again.project_id, added.project_id, "no duplicate");
+        }
+        assert_eq!(svc.board(Utc::now()).unwrap().catalog.projects.len(), 2);
     }
 }
