@@ -49,6 +49,7 @@ pub fn run() {
             commands::pick_folder,
             commands::check_folder,
             commands::locate_project,
+            commands::add_folder,
             commands::remove_project,
             commands::trust_folder,
             commands::open_git_download

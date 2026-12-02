@@ -7,8 +7,9 @@ import {
   rescan,
   updateProject as saveProject,
 } from "../api/catalog";
+import { addFolder as saveFolder } from "../api/folders";
 import { trustFolder as trustGitFolder } from "../api/git";
-import { locateProject as saveLocation, removeProject as dropProject } from "../api/missing";
+import { locateProject as saveLocation, pickFolder, removeProject as dropProject } from "../api/missing";
 
 export interface BoardState {
   board: Board | null;
@@ -21,6 +22,8 @@ export interface BoardState {
   removeProject: (id: string) => Promise<void>;
   /** Resolves to an error message, or `null` on success. */
   trustFolder: (id: string) => Promise<string | null>;
+  /** "+ Add folder": opens the folder picker and adds the choice. Resolves to the Project id to focus, or `null`. */
+  addFolder: () => Promise<string | null>;
 }
 
 /**
@@ -105,5 +108,19 @@ export function useBoard(): BoardState {
     }
   }, []);
 
-  return { board, isScanning, error, refresh, updateProject, locateProject, removeProject, trustFolder };
+  const addFolder = useCallback(async () => {
+    try {
+      const path = await pickFolder();
+      if (path === null) return null;
+      const added = await saveFolder(path);
+      setBoard(added.board);
+      setError(null);
+      return added.projectId;
+    } catch (e: unknown) {
+      setError(errorMessage(e));
+      return null;
+    }
+  }, []);
+
+  return { board, isScanning, error, refresh, updateProject, locateProject, removeProject, trustFolder, addFolder };
 }

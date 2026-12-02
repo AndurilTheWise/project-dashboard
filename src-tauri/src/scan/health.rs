@@ -10,6 +10,7 @@ use std::thread;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 
+use super::activity::folder_last_activity;
 use super::discover::is_repo;
 use crate::catalog::Project;
 use crate::git::{GitError, GitFacts, GitReader, Head, Operation};
@@ -117,10 +118,9 @@ pub fn derive<G: GitReader + ?Sized>(project: &Project, git: &G) -> Derived {
         };
     }
     if !is_repo(&project.path) {
-        // Non-git Last Activity arrives with hand-added folders (#16).
         return Derived {
             health: ProjectHealth::NotRepo,
-            last_activity: None,
+            last_activity: folder_last_activity(&project.path),
         };
     }
     match git.read(&project.path) {
@@ -136,9 +136,10 @@ pub fn derive<G: GitReader + ?Sized>(project: &Project, git: &G) -> Derived {
             health: ProjectHealth::PathTooLong { message },
             last_activity: None,
         },
+        // Without git, Last Activity uses the non-git rule (spec §5.5).
         Err(GitError::NotInstalled) => Derived {
             health: ProjectHealth::Unavailable,
-            last_activity: None,
+            last_activity: folder_last_activity(&project.path),
         },
         Err(e) => Derived {
             health: ProjectHealth::Error {
@@ -312,6 +313,35 @@ mod tests {
 
         assert_eq!(derive(&gone, &git).health, ProjectHealth::Missing);
         assert_eq!(derive(&plain, &git).health, ProjectHealth::NotRepo);
+    }
+
+    #[test]
+    fn a_plain_folder_takes_last_activity_from_its_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(tmp.path().join("notes.md"), "x").unwrap();
+        let plain = project("p_1", tmp.path());
+        let git = FakeGit(Err(GitError::Failed("should not be called".into())));
+
+        let d = derive(&plain, &git);
+
+        assert_eq!(d.health, ProjectHealth::NotRepo);
+        assert!(d.last_activity.is_some(), "the newest file's time");
+    }
+
+    #[test]
+    fn without_git_a_repo_falls_back_to_the_file_walk() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::create_dir(tmp.path().join(".git")).unwrap();
+        fs::write(tmp.path().join("main.py"), "x").unwrap();
+        let p = project("p_1", tmp.path());
+
+        let d = derive(&p, &FakeGit(Err(GitError::NotInstalled)));
+
+        assert_eq!(d.health, ProjectHealth::Unavailable);
+        assert!(
+            d.last_activity.is_some(),
+            "spec §5.5: Last Activity uses the non-git rule"
+        );
     }
 
     #[test]

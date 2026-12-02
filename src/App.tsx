@@ -1,5 +1,7 @@
 import "./git/git.css";
-import { useCallback, useMemo, useState } from "react";
+import "./addFolder/add-folder.css";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { focusAddedCard } from "./addFolder/focusAddedCard";
 import { QuickActionsProvider, useQuickActions } from "./actions/QuickActionsContext";
 import type { ProjectHealth } from "./api/catalog";
 import { Board } from "./board/Board";
@@ -22,8 +24,9 @@ function focusCard(id: string): void {
 }
 
 export default function App() {
-  const { board, isScanning, error, refresh, updateProject, locateProject, removeProject, trustFolder } =
+  const { board, isScanning, error, refresh, updateProject, locateProject, removeProject, trustFolder, addFolder } =
     useBoard();
+  const [focusId, setFocusId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [autoLocate, setAutoLocate] = useState(false);
   const [query, setQuery] = useState("");
@@ -52,6 +55,18 @@ export default function App() {
     [removeProject, updateProject],
   );
 
+  const onAddFolder = useCallback(async () => {
+    const id = await addFolder();
+    if (id === null) return;
+    setQuery("");
+    setFocusId(id);
+  }, [addFolder]);
+
+  // Runs after the board re-renders with the added card (and without a hiding search).
+  useEffect(() => {
+    if (focusId && focusAddedCard(focusId)) setFocusId(null);
+  }, [focusId, board, query]);
+
   const close = useCallback(() => {
     if (openId) focusCard(openId);
     setOpenId(null);
@@ -66,6 +81,7 @@ export default function App() {
           onRefresh={refresh}
           query={query}
           onQueryChange={setQuery}
+          onAddFolder={() => void onAddFolder()}
         />
         {error && <ErrorBanner message={error} />}
         {isGitMissing && <GitMissingBanner />}

@@ -1,0 +1,27 @@
+/* A short primary-coloured ring so the owner sees which card "+ Add folder" landed on. */
+.card--flash::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border: 2px solid var(--color-primary);
+  border-radius: inherit;
+  pointer-events: none;
+  animation: card-flash 1.4s ease-out forwards;
+}
+
+@keyframes card-flash {
+  0%,
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card--flash::before {
+    animation: none;
+    opacity: 0.8;
+  }
+}
